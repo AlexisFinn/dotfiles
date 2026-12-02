@@ -1,0 +1,143 @@
+#!/usr/bin/python3 -I
+"""Screen-share picker for xdg-desktop-portal-hyprland, with previews.
+
+Set as `screencopy:custom_picker_binary` in ~/.config/hypr/xdph.conf. The portal passes the
+shareable outputs and windows in XDPH_*_SHARING_LIST variables, and reads the choice on stdout
+as `[SELECTION]<flags>/<source>`, flag `r` allowing the app to restore it later without asking.
+
+Outputs are shot with grim before the picker window opens, so it never appears in its own
+previews; windows are captured by the QML side, which also reaches hidden workspaces.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+THUMB_SCALE = 0.3
+
+
+def tool(name):
+    return shutil.which(name) or f"/usr/bin/{name}"
+
+
+def parse_outputs(raw):
+    """`<len>:<name>:<x>:<y>:<w>:<h>;` per output; the length allows any character in the name."""
+    outputs = []
+    while raw:
+        length, _, rest = raw.partition(":")
+        if not length.isdigit():
+            break
+        name, rest = rest[: int(length)], rest[int(length) + 1 :]
+        fields, _, raw = rest.partition(";")
+        try:
+            x, y, w, h = (int(v) for v in fields.split(":"))
+        except ValueError:
+            continue
+        outputs.append({"name": name, "x": x, "y": y, "width": w, "height": h})
+    return outputs
+
+
+def parse_windows(raw):
+    """`<handle>[HC>]<class>[HT>]<title>[HE>]<hyprland address, decimal>[HA>]` per window."""
+    windows = []
+    for entry in raw.split("[HA>]"):
+        if "[HC>]" not in entry:
+            continue
+        handle, rest = entry.split("[HC>]", 1)
+        cls, rest = rest.split("[HT>]", 1)
+        title, _, address = rest.partition("[HE>]")
+        try:
+            address = format(int(address), "x") if int(address) else ""
+        except ValueError:
+            address = ""
+        windows.append({"handle": handle, "class": cls, "title": title, "address": address})
+    return windows
+
+
+def hyprctl(what):
+    try:
+        out = subprocess.run([tool("hyprctl"), what, "-j"], capture_output=True, text=True, timeout=3)
+        return json.loads(out.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return []
+
+
+def main():
+    allow_token = "--allow-token" in sys.argv[1:]
+    outputs = parse_outputs(os.environ.get("XDPH_OUTPUT_SHARING_LIST", ""))
+    windows = parse_windows(os.environ.get("XDPH_WINDOW_SHARING_LIST", ""))
+
+    monitors = {m["name"]: m for m in hyprctl("monitors")}
+    clients = {c["address"].removeprefix("0x"): c for c in hyprctl("clients")}
+    focused = next((m["name"] for m in monitors.values() if m.get("focused")), "")
+
+    run_dir = os.environ.get("XDG_RUNTIME_DIR") or None
+    with tempfile.TemporaryDirectory(prefix="share-picker.", dir=run_dir) as work:
+        work = Path(work)
+
+        shots = []
+        for i, output in enumerate(outputs):
+            monitor = monitors.get(output["name"], {})
+            output["model"] = " ".join(filter(None, (monitor.get("make"), monitor.get("model")))).strip()
+            output["workspace"] = monitor.get("activeWorkspace", {}).get("name", "")
+            output["thumb"] = str(work / f"output-{i}.jpg")
+            shots.append(subprocess.Popen(
+                [tool("grim"), "-o", output["name"], "-s", str(THUMB_SCALE), "-t", "jpeg", "-q", "85", output["thumb"]],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        for shot in shots:
+            shot.wait()
+        for output in outputs:
+            if not Path(output["thumb"]).exists():
+                output["thumb"] = ""
+
+        order = {name: i for i, name in enumerate(monitors)}
+        shown = {m.get("activeWorkspace", {}).get("id") for m in monitors.values()}
+        for window in windows:
+            client = clients.get(window["address"], {})
+            window["workspace"] = client.get("workspace", {}).get("name", "")
+            window["visible"] = client.get("workspace", {}).get("id") in shown
+        windows.sort(key=lambda w: (not w["visible"], w["workspace"].lower(), w["class"].lower(), w["title"].lower()))
+        outputs.sort(key=lambda o: (o["name"] != focused, order.get(o["name"], 99)))
+
+        request = work / "request.json"
+        answer = work / "answer"
+        request.write_text(json.dumps({
+            "focused": focused,
+            "allowToken": allow_token,
+            "outputs": outputs,
+            "windows": windows,
+            "answer": str(answer),
+        }))
+
+        env = dict(os.environ, SHARE_PICKER_REQUEST=str(request), QT_QPA_PLATFORM="wayland")
+        subprocess.run([tool("qs"), "-p", str(HERE / "shell.qml")], env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        try:
+            choice = json.loads(answer.read_text())
+        except (OSError, ValueError):
+            return 0
+
+    flags = "r" if choice.get("remember") else ""
+    source = choice.get("source", "")
+
+    if source == "region":
+        out = subprocess.run([tool("slurp"), "-f", "%o %X %Y %W %H"], capture_output=True, text=True)
+        fields = out.stdout.split()
+        if out.returncode != 0 or len(fields) != 5:
+            return 0
+        name, x, y, w, h = fields
+        source = f"region:{name}@{x},{y},{w},{h}"
+
+    if source:
+        print(f"[SELECTION]{flags}/{source}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

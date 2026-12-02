@@ -259,6 +259,7 @@ alias logout='dm-tool switch-to-greeter'
 alias em='emacsclient -c &'
 alias nv="neovide --neovim-bin $HOME/nvim/bin/nvim"
 alias luamake=$HOME/Applications/lua-language-server/3rd/luamake/luamake
+alias fable='claude --model claude-fable-5-2'
 
 # ------------------------------------------------------------------ functions
 # Coloured man pages.
