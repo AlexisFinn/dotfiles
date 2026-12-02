@@ -2,6 +2,8 @@
 # Chooses the bar and the window frame of the Hyprland session.
 #
 #   hyprland-theme-picker                  picks what to change, then a value, in the DMS launcher
+#   hyprland-theme-picker theme            picks a whole theme in the launcher
+#   hyprland-theme-picker theme <name>     switches bar, frame and launcher to those of that theme
 #   hyprland-theme-picker bar              picks a bar in the DMS launcher
 #   hyprland-theme-picker bar <name>       switches to the bar ~/.config/quickshell/<name>
 #   hyprland-theme-picker bar dms          stops every Quickshell bar and enables the DMS bar again
@@ -20,6 +22,9 @@
 # A bar is any directory of ~/.config/quickshell holding a shell.qml; it may bring a launcher of
 # its own, and the DMS one serves when it has none or when the DMS bar is chosen. The frame
 # styles are those of ~/.config/hypr/scripts/gen-borders.py, drawn by the imgborders plugin.
+#
+# A theme is a bar, its launcher and a frame that go together. The wallpaper and the colours are
+# no part of it: they are set on their own, and every bar and frame follows them.
 set -euo pipefail
 
 ME=$(basename "$0")
@@ -39,6 +44,11 @@ FRAME_PLUGIN_URL=https://codeberg.org/zacoons/imgborders
 # Read by hyprland.lua when the choice file is missing; keep both in step.
 DEFAULT_FRAME=steam
 NO_FRAME=none
+
+# One theme per line: its name, its bar and its frame.
+THEMES="steampunk steambar steam
+nature naturebar vines
+dms dms none"
 
 remember() {
     mkdir -p "$STATE_DIR"
@@ -272,6 +282,58 @@ pick_frame() {
     [ -n "$choice" ] && switch_frame "$choice"
 }
 
+# Themes -------------------------------------------------------------------------------------------
+
+themes() {
+    cut -d' ' -f1 <<< "$THEMES"
+}
+
+# Prints the bar and the frame of the theme $1; fails when there is no such theme.
+theme_parts() {
+    local name bar frame
+    while read -r name bar frame; do
+        if [ "$name" = "$1" ]; then
+            echo "$bar $frame"
+            return 0
+        fi
+    done <<< "$THEMES"
+    return 1
+}
+
+# Prints the theme the current bar, frame and launcher make up, or nothing when they are mixed.
+current_theme() {
+    local name bar frame
+    [ "$(current_launcher)" = "$BAR_LAUNCHER" ] || [ "$(current_bar)" = "$DMS" ] || return 0
+    while read -r name bar frame; do
+        if [ "$bar" = "$(current_bar)" ] && [ "$frame" = "$(current_frame)" ]; then
+            echo "$name"
+            return 0
+        fi
+    done <<< "$THEMES"
+}
+
+switch_theme() {
+    local parts bar frame
+    if ! parts=$(theme_parts "$1"); then
+        echo "$ME: no theme named '$1'; themes: $(themes | tr '\n' ' ')" >&2
+        exit 1
+    fi
+    read -r bar frame <<< "$parts"
+    if [ "$bar" != "$DMS" ] && ! is_bar "$bar"; then
+        echo "$ME: the bar '$bar' of the theme '$1' is missing from $BARS_DIR" >&2
+        exit 1
+    fi
+    switch_frame "$frame"
+    switch_bar "$bar"
+    switch_launcher "$BAR_LAUNCHER"
+}
+
+pick_theme() {
+    local choice
+    choice=$(pick "Thème" "$(themes)" "$(current_theme)") || return 0
+    [ -n "$choice" ] && switch_theme "$choice"
+}
+
 # Commands -----------------------------------------------------------------------------------------
 
 marked() {
@@ -283,12 +345,17 @@ marked() {
 
 case "${1:-}" in
 "")
-    kind=$(pick "Thème" "Barre : $(current_bar)"$'\n'"Bordures : $(current_frame)"$'\n'"Lanceur : $(current_launcher)" "") || exit 0
+    theme=$(current_theme)
+    kind=$(pick "Apparence" "Thème complet : ${theme:-mélange}"$'\n'"Barre : $(current_bar)"$'\n'"Bordures : $(current_frame)"$'\n'"Lanceur : $(current_launcher)" "") || exit 0
     case "$kind" in
+    Thème*) pick_theme ;;
     Barre*) pick_bar ;;
     Bordures*) pick_frame ;;
     Lanceur*) pick_launcher ;;
     esac
+    ;;
+theme)
+    if [ $# -ge 2 ]; then switch_theme "$2"; else pick_theme; fi
     ;;
 bar)
     if [ $# -ge 2 ]; then switch_bar "$2"; else pick_bar; fi
@@ -307,6 +374,8 @@ dmenu)
     menu "$@"
     ;;
 list)
+    echo "theme"
+    themes | marked "$(current_theme)"
     echo "bar"
     { bars; echo "$DMS"; } | marked "$(current_bar)"
     echo "frame"
@@ -316,6 +385,8 @@ list)
     warn_frame_plugin
     ;;
 status)
+    theme=$(current_theme)
+    echo "theme: ${theme:-mixed}"
     echo "bar: $(current_bar)"
     echo "frame: $(current_frame)"
     echo "launcher: $(current_launcher)"
@@ -325,7 +396,7 @@ restore)
     switch_bar "$(current_bar)"
     ;;
 -h | --help | help)
-    sed -n '2,22p' "$0" | sed 's/^# \?//'
+    sed -n '2,27p' "$0" | sed 's/^# \?//'
     ;;
 *)
     echo "$ME: unknown command '$1'; see $ME help" >&2
