@@ -707,9 +707,197 @@ def steam(palette, radius):
     return canvas, 1, True
 
 
+def lights(palette, radius):
+    """A string of fairy lights over the wallpaper: a thin pale wire lying loose around the
+    window, with a warm round bulb on it now and then, each in a soft halo. A small clip holds
+    the wire where each side enters a corner.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The wire wanders in whole waves along a strip and lies
+    straight round a corner, so it is level wherever a strip starts; the clips cover the place
+    where the far end of a strip is cut."""
+    thickness = 15
+    line = 7.5
+    period = 240
+    bulbs = ((38, 3.3), (118, 2.8), (196, 3.5))
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    dusk_hue = hls(palette.accent)[0]
+    wire = np.array(colorsys.hls_to_rgb(dusk_hue, 0.86, 0.3))
+    clip = mix(wire, palette.background, 0.3)
+    glow = np.array(colorsys.hls_to_rgb(0.045, 0.76, 0.82))
+    deep = np.array(colorsys.hls_to_rgb(0.025, 0.6, 0.6))
+
+    def wander(along):
+        turn = 2 * math.pi * along / period
+        return 2.3 * np.sin(2 * turn) + 1.1 * np.sin(5 * turn)
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        along = x - corner_size
+        across = canvas.d - line - np.where(strip, wander(along), 0)
+        region = strip | corner
+        canvas.paint(np.zeros(3), 0.2 * np.clip(1.2 - np.abs(across + 0.9) + 0.5, 0, 1) * region)
+        canvas.paint(wire, 0.85 * np.clip(0.55 - np.abs(across) + 0.5, 0, 1) * region)
+
+        for position, bulb_radius in bulbs:
+            dx = along - position
+            dy = (thickness - y) - line - wander(position)
+            distance = np.hypot(dx, dy)
+            canvas.paint(glow, 0.4 * np.exp(-(np.maximum(distance - bulb_radius, 0) / 3.4) ** 2)
+                         * strip)
+            # Lit from the top left: a pale spot there, a deeper tone on the far rim.
+            spot = np.hypot(dx + 0.35 * bulb_radius, dy - 0.4 * bulb_radius) / bulb_radius
+            tint = mix(mix(glow, np.ones(3), 0.3), deep, 0.8 * np.clip(spot - 0.45, 0, 1)[..., None])
+            canvas.paint(tint, np.clip(bulb_radius - distance + 0.5, 0, 1) * strip)
+
+        # A clip across the wire just inside each end of the corner square.
+        for u, v in ((x, y), (y, x)):
+            dx = u - (corner_size - 2.5)
+            dy = (thickness - v) - line
+            shape = np.maximum(np.abs(dx) - 1.1, np.abs(dy) - 3.6)
+            canvas.paint(np.zeros(3), 0.25 * np.clip(0.9 - shape, 0, 1) * corner)
+            canvas.paint(clip, np.clip(0.5 - shape, 0, 1) * corner)
+    return canvas, 1, True
+
+
+def blossom(palette, radius):
+    """A bare winter branch in blossom over the wallpaper: a thin pale line that wanders around
+    the window and forks into twigs, outwards and inwards in turn, each with a short spur ending
+    in a bud. Most twigs end in an uneven cluster of crimson blossom, dabbed in three tones, the
+    others in a bud; a few petals drift off the clusters. In each corner a twig in blossom
+    points outwards, and blossom sits on the branch where each side enters the corner.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The branch wanders in whole waves along a strip and
+    lies straight round a corner, so it is level wherever a strip starts; the corner clusters
+    stand by the place where the far end of a strip is cut."""
+    thickness = 20
+    line = 9.0
+    period = 240
+    # Each twig: where it leaves the branch, +1 outwards or -1 inwards, its length, its angle
+    # to the branch in degrees, and whether it is in blossom.
+    twigs = ((20, 1, 13, 30, True), (61, -1, 10, 30, False), (96, 1, 12, 38, True),
+             (137, -1, 11, 32, True), (171, 1, 10, 42, False), (203, -1, 11, 28, True))
+    # Loose petals: position along the strip, distance from the native border, turn in degrees.
+    petals = ((48, 15.5, 20), (84, 4.2, -35), (126, 16, 50), (188, 3.6, -15), (228, 14.5, 70))
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    ice_hue = hls(palette.accent)[0]
+    bark = np.array(colorsys.hls_to_rgb(ice_hue, 0.87, 0.25))
+    deep = np.array(colorsys.hls_to_rgb(0.965, 0.37, 0.58))
+    crimson = np.array(colorsys.hls_to_rgb(0.975, 0.56, 0.68))
+    blush = np.array(colorsys.hls_to_rgb(0.972, 0.8, 0.82))
+
+    def wander(along):
+        turn = 2 * math.pi * along / period
+        return 1.3 * np.sin(2 * turn) + 0.7 * np.sin(3 * turn)
+
+    def weight(along):
+        """Half the width of the branch, which swells and thins like a brush line."""
+        return 0.66 + 0.22 * np.cos(10 * math.pi * along / period)
+
+    def dab(mask, dx, dy, reach, color, alpha=1.0):
+        canvas.paint(color, alpha * np.clip(reach - np.hypot(dx, dy) + 0.5, 0, 1) * mask)
+
+    def cluster(mask, dx, dy, reach, turn):
+        """Blossom about the origin of the `dx`, `dy` offsets, `reach` in radius: deep dabs,
+        crimson ones over them and a pale one nearer the light, over a faint shadow. `turn`
+        spins the layout so that no two clusters look alike."""
+        cos, sin = math.cos(turn), math.sin(turn)
+        layout = ((0.45, 0.3, 0.58, deep), (-0.5, -0.25, 0.52, deep), (-0.15, 0.55, 0.46, crimson),
+                  (0.4, -0.5, 0.42, crimson), (-0.05, -0.05, 0.4, crimson), (-0.42, 0.1, 0.24, blush))
+        spots = [((ox * cos - oy * sin) * reach, (ox * sin + oy * cos) * reach, part * reach, color)
+                 for ox, oy, part, color in layout]
+        for rx, ry, spot, _ in spots[:4]:
+            dab(mask, dx - rx - 0.6, dy - ry + 1.0, spot + 0.4, np.zeros(3), 0.22)
+        for rx, ry, spot, color in spots:
+            dab(mask, dx - rx, dy - ry, spot, color)
+
+    def bud(mask, dx, dy):
+        dab(mask, dx, dy, 1.2, deep)
+        dab(mask, dx + 0.3, dy - 0.3, 0.5, crimson)
+
+    def limb(mask, dx, dy, length, cos, sin, start, end):
+        """A straight length of twig from the origin of the offsets, `start` to `end` in half
+        width."""
+        reach = np.clip((dx * cos + dy * sin) / length, 0, 1)
+        fx, fy = dx - reach * length * cos, dy - reach * length * sin
+        canvas.paint(np.zeros(3), 0.2 * np.clip(0.9 - np.hypot(fx - 0.5, fy + 0.9) + 0.5, 0, 1) * mask)
+        canvas.paint(bark, np.clip(start + (end - start) * reach - np.hypot(fx, fy) + 0.5, 0, 1) * mask)
+
+    def twig(mask, dx, dy, length, forward, sideways, angle, in_blossom, turn):
+        """A twig from the origin of the offsets, leaving the `forward` direction by `angle`
+        degrees towards `sideways`, with a spur ending in a bud halfway along."""
+        def heading(degrees):
+            direction = math.cos(math.radians(degrees)) * forward \
+                + math.sin(math.radians(degrees)) * sideways
+            return direction[0], direction[1]
+
+        cos, sin = heading(angle)
+        limb(mask, dx, dy, length, cos, sin, 0.62, 0.3)
+        fork_x, fork_y = dx - 0.5 * length * cos, dy - 0.5 * length * sin
+        spur_cos, spur_sin = heading(angle - 30)
+        limb(mask, fork_x, fork_y, 5.5, spur_cos, spur_sin, 0.4, 0.25)
+        bud(mask, fork_x - 5.5 * spur_cos, fork_y - 5.5 * spur_sin)
+        tip_x, tip_y = dx - length * cos, dy - length * sin
+        if in_blossom:
+            cluster(mask, tip_x, tip_y, 3.5, turn)
+            cluster(mask, dx - 0.72 * length * cos + 1.6 * sin, dy - 0.72 * length * sin - 1.6 * cos,
+                    1.7, turn + 2)
+        else:
+            bud(mask, tip_x, tip_y)
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+    right, up = np.array([1.0, 0.0]), np.array([0.0, 1.0])
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        region = strip | corner
+        along = np.where(strip, x - corner_size, 0)
+        depth = thickness - y
+        across = canvas.d - line - np.where(strip, wander(along), 0)
+        canvas.paint(np.zeros(3), 0.22 * np.clip(1.3 - np.abs(across + 0.9) + 0.5, 0, 1) * region)
+        canvas.paint(bark, np.clip(weight(along) - np.abs(across) + 0.5, 0, 1) * region)
+
+        for index, (position, way, length, angle, in_blossom) in enumerate(twigs):
+            base = line + wander(position)
+            # A twig stops short of the edge of the frame and of the native border.
+            room = (thickness - 3.9 - base) if way > 0 else (base - 3.9)
+            length = min(length, room / math.sin(math.radians(angle)))
+            twig(strip, along - position, depth - base, length, right, way * up, angle,
+                 in_blossom, index * 1.9)
+
+        for position, height, angle in petals:
+            cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            dx, dy = along - position, depth - height
+            u, v = dx * cos + dy * sin, -dx * sin + dy * cos
+            canvas.paint(crimson, 0.9 * np.clip(2 * (1 - np.hypot(u / 1.9, v / 0.95)), 0, 1) * strip)
+
+        # A twig in blossom leaves the branch halfway round the corner, pointing outwards.
+        tangent = np.array([SQRT1_2, -SQRT1_2])
+        normal = np.array([-SQRT1_2, -SQRT1_2])
+        anchor = corner_size + (radius + line) * normal
+        twig(corner, x - anchor[0], y - anchor[1], 10, tangent, normal, 34, True, 4.4)
+
+        # Blossom on the branch just inside each end of the corner square.
+        for index, (u, v) in enumerate(((x, y), (y, x))):
+            cluster(corner, u - (corner_size - 3.8), (thickness - v) - line + (0.8 - 1.6 * index),
+                    3.2, 2.4 + index * 2.2)
+    return canvas, 1, True
+
+
 STYLES = {"aurora": aurora, "bezel": bezel, "deco": deco, "ribbon": ribbon, "pixel": pixel,
           "vines": vines, "cyber": cyber,
-          "machine": machine, "steam": steam}
+          "machine": machine, "steam": steam, "lights": lights, "blossom": blossom}
 
 
 # Output ------------------------------------------------------------------------------------------

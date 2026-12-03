@@ -48,6 +48,7 @@ NO_FRAME=none
 # One theme per line: its name, its bar and its frame.
 THEMES="steampunk steambar steam
 nature naturebar vines
+lofi lofibar lights
 dms dms none"
 
 remember() {
