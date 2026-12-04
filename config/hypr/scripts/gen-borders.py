@@ -69,7 +69,8 @@ def hue_distance(color1, color2):
 
 class Palette:
     """Frame colours derived from the theme: `accent` is the theme's secondary focus colour and
-    `second` the palette accent whose hue is furthest from it, both kept pastel."""
+    `second` the palette accent whose hue is furthest from it, both kept pastel; `glow` is the
+    palette colour that lights things up, as it comes."""
 
     def __init__(self, colors):
         self.background = from_hex(colors["background"])
@@ -78,6 +79,7 @@ class Palette:
         candidates = [from_hex(colors["color%d" % i]) for i in range(1, 7)]
         colourful = [c for c in candidates if hls(c)[2] >= 0.15] or candidates
         second = max(colourful, key=lambda c: hue_distance(c, accent))
+        self.glow = from_hex(colors["color6"])
         self.accent = toned(accent, luminance=0.65, max_saturation=0.45)
         self.second = toned(second, luminance=0.65, max_saturation=0.45)
 
@@ -895,9 +897,141 @@ def blossom(palette, radius):
     return canvas, 1, True
 
 
+def eaves(palette, radius):
+    """The gilded trim of a cottage roof over the wallpaper: a thin line of gold around the
+    window, crowned at intervals with a pair of scrolls back to back, each wound about a bead,
+    over a hanging lozenge. Fireflies drift on both sides of it, and in each corner the line
+    passes
+    behind a small round stone whose carved swirl glows.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The line is straight, so it meets itself wherever a
+    strip is cut; a bead sits on it where each side enters the corner."""
+    thickness = 20
+    line = 8.0
+    period = 240
+    # A pair of scrolls stands on the line every `gap`, back to back like the horns of a ram:
+    # each is `reach` in radius and leaves the line `spread` from the middle of the pair,
+    # heading away from it. A lozenge hangs under the middle of each pair, and a smaller one
+    # sits on the line halfway between two pairs.
+    gap = 80
+    reach = 4.7
+    spread = 5.5
+    pairs = tuple(range(gap // 2, period, gap))
+    # Each firefly: position along the strip, distance from the native border, size.
+    fireflies = ((14, 15.2, 1.2), (66, 3.2, 0.95), (88, 16.2, 0.85), (158, 14.4, 1.15),
+                 (181, 3.4, 0.8), (226, 16.6, 0.9))
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    gold = np.array(colorsys.hls_to_rgb(0.112, 0.66, 0.62))
+    pale_gold = np.array(colorsys.hls_to_rgb(0.125, 0.82, 0.7))
+    glow_hue = hls(palette.glow)[0]
+    glow = np.array(colorsys.hls_to_rgb(glow_hue, 0.68, 0.92))
+    spark = np.array(colorsys.hls_to_rgb(glow_hue, 0.92, 1.0))
+    stone_hue = hls(palette.background)[0]
+    stone = np.array(colorsys.hls_to_rgb(stone_hue, 0.17, 0.26))
+    stone_rim = np.array(colorsys.hls_to_rgb(stone_hue, 0.46, 0.24))
+
+    def stroke(mask, dx, dy, points, start, end, color, alpha=1.0):
+        """A line through `points`, measured from the origin of the offsets, going from
+        `start` to `end` in half width."""
+        # Only the pixels near the line are worth measuring.
+        bound = max(max(abs(px), abs(py)) for px, py in points) + max(start, end) + 1
+        near = mask & (np.abs(dx) < bound) & (np.abs(dy) < bound)
+        nx, ny = dx[near], dy[near]
+        best = np.zeros_like(nx)
+        last = len(points) - 1
+        for index in range(last):
+            (x0, y0), (x1, y1) = points[index], points[index + 1]
+            ex, ey = x1 - x0, y1 - y0
+            reach = np.clip(((nx - x0) * ex + (ny - y0) * ey) / (ex * ex + ey * ey), 0, 1)
+            distance = np.hypot(nx - x0 - reach * ex, ny - y0 - reach * ey)
+            half = start + (end - start) * (index + reach) / last
+            best = np.maximum(best, np.clip(half - distance + 0.5, 0, 1))
+        coverage = np.zeros_like(dx)
+        coverage[near] = best
+        canvas.paint(color, alpha * coverage)
+
+    def spiral(from_radius, to_radius, turns, from_angle, way, centre=(0.0, 0.0)):
+        """The points of a spiral about `centre`, winding `turns` times in the `way` direction
+        while its radius goes from `from_radius` to `to_radius`."""
+        steps = int(turns * 26)
+        points = []
+        for step in range(steps + 1):
+            part = step / steps
+            angle = from_angle + way * part * turns * 2 * math.pi
+            reach = from_radius + (to_radius - from_radius) * part
+            points.append((centre[0] + reach * math.cos(angle), centre[1] + reach * math.sin(angle)))
+        return points
+
+    def disc(mask, dx, dy, reach, color, alpha=1.0):
+        canvas.paint(color, alpha * np.clip(reach - np.hypot(dx, dy) + 0.5, 0, 1) * mask)
+
+    def halo(mask, dx, dy, reach, strength):
+        canvas.paint(glow, strength * np.exp(-(np.hypot(dx, dy) / reach) ** 2) * mask)
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        region = strip | corner
+        along = np.where(strip, x - corner_size, 0)
+        depth = thickness - y
+        across = canvas.d - line
+
+        for position, height, firefly in fireflies:
+            dx, dy = along - position, depth - height
+            halo(strip, dx, dy, 3.6 * firefly + 1.2, 0.5)
+            disc(strip, dx, dy, firefly - 0.25, spark)
+
+        canvas.paint(np.zeros(3), 0.22 * np.clip(1.25 - np.abs(across + 0.9) + 0.5, 0, 1) * region)
+        canvas.paint(gold, np.clip(0.72 - np.abs(across) + 0.5, 0, 1) * region)
+
+        def lozenge(mask, dx, dy, half_width, half_height):
+            shape = np.abs(dx) / half_width + np.abs(dy) / half_height
+            canvas.paint(gold, np.clip((1 - shape) * min(half_width, half_height) + 0.5, 0, 1) * mask)
+
+        for middle in pairs:
+            for forward in (-1, 1):
+                # The scroll leaves the line level with it and winds in on its own centre.
+                points = spiral(reach, 0.2 * reach, 1.45, -math.pi / 2, forward, centre=(0.0, reach))
+                dx, dy = along - (middle + forward * spread), depth - line
+                stroke(strip, dx - 0.5, dy + 0.9, points, 0.9, 0.5, np.zeros(3), 0.2)
+                stroke(strip, dx, dy, points, 0.74, 0.42, gold)
+                disc(strip, dx - points[-1][0], dy - points[-1][1], 0.8, pale_gold)
+            lozenge(strip, along - middle, depth - (line - 3.3), 1.5, 3.0)
+            lozenge(strip, along - (middle + gap / 2) % period, depth - line, 2.4, 1.7)
+
+        # The stone sits on the line halfway round the corner, in the light of its own swirl.
+        anchor = corner_size - (radius + line) * SQRT1_2
+        dx, dy = x - anchor, y - anchor
+        halo(corner, dx, dy, 9.5, 0.5)
+        disc(corner, dx - 0.6, dy - 1.0, 6.9, np.zeros(3), 0.3)
+        disc(corner, dx, dy, 6.6, stone_rim)
+        disc(corner, dx, dy, 5.6, stone)
+        swirl = spiral(0.5, 4.1, 1.6, 2.3, 1)
+        stroke(corner, dx, dy, swirl, 1.5, 1.5, glow, 0.45)
+        stroke(corner, dx, dy, swirl, 0.7, 0.7, glow)
+        stroke(corner, dx, dy, swirl, 0.2, 0.2, spark)
+
+        # A bead on the line just inside each end of the corner square.
+        for u, v in ((x, y), (y, x)):
+            bx, by = u - (corner_size - 2.6), (thickness - v) - line
+            lozenge = np.abs(bx) + np.abs(by)
+            canvas.paint(np.zeros(3), 0.25 * np.clip(3.0 - (np.abs(bx - 0.5) + np.abs(by + 0.8)) + 0.5, 0, 1)
+                         * corner)
+            canvas.paint(gold, np.clip(2.6 - lozenge + 0.5, 0, 1) * corner)
+            canvas.paint(pale_gold, np.clip(1.1 - lozenge + 0.5, 0, 1) * corner)
+    return canvas, 1, True
+
+
 STYLES = {"aurora": aurora, "bezel": bezel, "deco": deco, "ribbon": ribbon, "pixel": pixel,
           "vines": vines, "cyber": cyber,
-          "machine": machine, "steam": steam, "lights": lights, "blossom": blossom}
+          "machine": machine, "steam": steam, "lights": lights, "blossom": blossom,
+          "eaves": eaves}
 
 
 # Output ------------------------------------------------------------------------------------------

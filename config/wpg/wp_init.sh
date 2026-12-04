@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-wpg -rs '/home/alexis/wallpapers/winter-torii.jpg' '/home/alexis/wallpapers/winter-torii.jpg'
+wpg -rs '/home/alexis/wallpapers/forest.png' '/home/alexis/wallpapers/forest.png'

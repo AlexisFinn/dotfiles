@@ -1,5 +1,7 @@
 // The tray menus are platform menus, which need a QApplication.
 //@ pragma UseQApplication
+// Icons follow the GTK icon theme, as in DMS; without it Qt finds no theme and icons are missing.
+//@ pragma Env QT_QPA_PLATFORMTHEME=gtk3
 import QtQuick
 import Quickshell
 

@@ -37,6 +37,7 @@ export BUN_INSTALL="$HOME/.bun"
 export NVM_DIR="$HOME/.nvm"
 export LUA_PATH="/usr/share/lua/5.4/?.lua;"
 export FZF_DEFAULT_COMMAND='fd --type f --hidden --exclude .git'
+export NODE_COMPILE_CACHE='~/.cache/node-compile-cache'
 
 export PERL5LIB="$HOME/perl5/lib/perl5${PERL5LIB:+:$PERL5LIB}"
 export PERL_LOCAL_LIB_ROOT="$HOME/perl5${PERL_LOCAL_LIB_ROOT:+:$PERL_LOCAL_LIB_ROOT}"

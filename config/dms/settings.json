@@ -421,5 +421,6 @@
     }
   },
   "barInsetPaddingSyncAll": false,
-  "barInsetPaddingShared": 5
+  "barInsetPaddingShared": 5,
+  "notificationPopupPosition": 3
 }
