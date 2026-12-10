@@ -25,8 +25,5 @@ hyprpm reload -n || echo "autostart: hyprpm reload failed" >&2
 # Software dimming of every monitor; the backlight itself is left untouched.
 start hyprsunset --gamma 60 --temperature 6000
 start "$hypr_dir/claude/claude_hypr.py" daemon
-# Wallpaper, notifications, launcher, lock screen and polkit agent; also the bar, unless a
-# Quickshell bar is chosen.
-start dms run
-# The bar chosen last with hyprland-theme-picker.
+# The desk shell: bar, launcher, wallpaper, notifications, on-screen display and polkit agent.
 start /home/alexis/bin/hyprland-theme-picker restore

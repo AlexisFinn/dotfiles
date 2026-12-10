@@ -96,11 +96,6 @@
           create: true
           force: false
           relink: true
-      ~/.config/dms:
-          path: config/dms/
-          create: true
-          force: false
-          relink: true
       ~/.config/matugen:
           path: config/matugen/
           create: true

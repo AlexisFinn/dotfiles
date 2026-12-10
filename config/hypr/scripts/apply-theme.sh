@@ -10,11 +10,12 @@ if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
 fi
 
 "$hypr_dir/scripts/gen-colors.py" || { echo "apply-theme: gen-colors.py failed" >&2; exit 1; }
-"$hypr_dir/scripts/gen-borders.py" || echo "apply-theme: gen-borders.py failed" >&2
+# Only the frame on screen is redrawn; hyprland-theme-picker draws another one when it is chosen.
+frame=$("$HOME/bin/hyprland-theme-picker" status 2>/dev/null | sed -n 's/^frame: //p')
+if [ -n "$frame" ] && [ "$frame" != none ]; then
+    "$hypr_dir/scripts/gen-borders.py" "$frame" || echo "apply-theme: gen-borders.py failed" >&2
+fi
 
-# hyprland.lua reads the colours at load time.
+# hyprland.lua reads the colours at load time. The desk shell follows the palette file by
+# itself, wallpaper included.
 hyprctl reload >/dev/null
-
-# DMS draws the wallpaper; its bar colours follow it.
-wallpaper=$(python3 -c 'import json; print(json.load(open("/home/alexis/.cache/hypr-theme/colors.json"))["wallpaper"])')
-dms ipc call wallpaper set "$wallpaper" >/dev/null 2>&1 || echo "apply-theme: DMS did not take the wallpaper" >&2

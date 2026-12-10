@@ -3,8 +3,8 @@
 
 Subcommands:
   daemon  keeps the waybar Claude module and the workspace modules up to date
-  rename  asks for a label for the active window through the DMS launcher; a lone "-" removes it
-  switch  picks any window through the DMS launcher and focuses it
+  rename  asks for a label for the active window through the launcher; a lone "-" removes it
+  switch  picks any window through the launcher and focuses it
 
 Everything lives under $XDG_RUNTIME_DIR/claude-hypr, so it survives a Hyprland config reload and is wiped
 at logout:
@@ -776,16 +776,15 @@ def acquire_lock(path=LOCK_FILE, signature="", takeover_s=LOCK_TAKEOVER_S, kill=
 # Picker commands
 # ---------------------------------------------------------------------------------------------------------
 
-# The answer to the rename prompt that removes the label: the DMS prompt ignores Enter on an empty field.
+# The answer to the rename prompt that removes the label.
 REMOVE_LABEL = "-"
 
-# Shows a `dms dmenu` in the launcher chosen for the session: the one of the bar, or the DMS one.
+# Shows a menu in the launcher of the desk shell.
 PICKER = "/home/alexis/bin/hyprland-theme-picker"
 
 
 def picker(*args, rows=None):
-    """Runs a `dms dmenu` in the session's chosen launcher and returns its output, or None when it is
-    cancelled or fails."""
+    """Runs a menu in the launcher and returns its output, or None when it is cancelled or fails."""
     try:
         result = subprocess.run([PICKER, "dmenu", *args], input=None if rows is None else "\n".join(rows),
                                 stdin=subprocess.DEVNULL if rows is None else None,
@@ -793,9 +792,9 @@ def picker(*args, rows=None):
     except OSError as error:
         log.error("the picker failed: %s", error)
         return None
-    # The picker exits with 1 when cancelled; dms dmenu exits with 2 when the DMS shell is not running.
+    # The picker exits with 1 when cancelled, and with 2 when the desk shell is not running.
     if result.returncode == 2:
-        log.error("the picker failed: the DMS shell is not running")
+        log.error("the picker failed: the desk shell is not running")
     elif result.returncode not in (0, 1):
         log.error("the picker failed with exit code %s", result.returncode)
     if result.returncode != 0:

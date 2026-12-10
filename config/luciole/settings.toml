@@ -2,7 +2,9 @@ schema_version = 1
 
 [browser]
 directories_first = true
+grid_icon_size = 192
 show_hidden = true
 show_preview = false
 sort_by = "modified"
 sort_descending = true
+view_mode = "grid"

@@ -1,0 +1,267 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import qs.core
+import qs.themes.plain as Plain
+import qs.themes.rune as Rune
+import qs.themes.torii as Torii
+import qs.themes.lofi as Lofi
+import qs.themes.nature as Nature
+import qs.themes.steam as Steam
+
+// The themes, by name. Each one gives parts, which the surfaces load with `part()`:
+//   bar           what a bar shows; its implicit height sets the thickness of the bar
+//   launcher      what stands in the middle of the launcher window
+//   notification  one notification on screen; it is handed the notification to show
+//   history       the panel that lists the closed notifications
+//   osd           the on-screen display
+//   polkit        the password dialog of the polkit agent
+//   preview       the image of the selected launcher row, shown beside the launcher
+// A theme must give the first two. For the others, the plain part serves a theme that has none
+// of its own. The bell of the notifications belongs to the bar of each theme.
+// A new theme is a directory beside this file, added here.
+Singleton {
+    readonly property var all: ({
+            rune: {
+                bar: runeBar,
+                launcher: runeLauncher,
+                notification: runeNotification,
+                history: runeHistory,
+                osd: runeOsd,
+                polkit: runePolkit
+            },
+            torii: {
+                bar: toriiBar,
+                launcher: toriiLauncher,
+                notification: toriiNotification,
+                history: toriiHistory,
+                osd: toriiOsd,
+                polkit: toriiPolkit
+            },
+            lofi: {
+                bar: lofiBar,
+                launcher: lofiLauncher,
+                notification: lofiNotification,
+                history: lofiHistory,
+                osd: lofiOsd,
+                polkit: lofiPolkit
+            },
+            nature: {
+                bar: natureBar,
+                launcher: natureLauncher,
+                notification: natureNotification,
+                history: natureHistory,
+                osd: natureOsd,
+                polkit: naturePolkit
+            },
+            steam: {
+                bar: steamBar,
+                launcher: steamLauncher,
+                notification: steamNotification,
+                history: steamHistory,
+                osd: steamOsd,
+                polkit: steamPolkit
+            }
+        })
+
+    readonly property var plain: ({
+            notification: plainNotification,
+            history: plainHistory,
+            osd: plainOsd,
+            polkit: plainPolkit,
+            preview: plainPreview
+        })
+
+    readonly property var names: Object.keys(all)
+
+    // The chosen theme, or the first one when the choice names none of them.
+    readonly property string name: names.includes(Settings.theme) ? Settings.theme : names[0]
+    readonly property var current: all[name]
+
+    function part(kind: string): Component {
+        return current[kind] ?? plain[kind];
+    }
+
+    function choose(wanted: string): bool {
+        if (!names.includes(wanted))
+            return false;
+        Settings.theme = wanted;
+        return true;
+    }
+
+    Component {
+        id: runeBar
+        Rune.Bar {}
+    }
+
+    Component {
+        id: runeLauncher
+        Rune.LauncherView {}
+    }
+
+    Component {
+        id: runeNotification
+        Rune.NotificationCard {}
+    }
+
+    Component {
+        id: runeHistory
+        Rune.HistoryView {}
+    }
+
+    Component {
+        id: runeOsd
+        Rune.OsdView {}
+    }
+
+    Component {
+        id: runePolkit
+        Rune.PolkitView {}
+    }
+
+    Component {
+        id: toriiBar
+        Torii.Bar {}
+    }
+
+    Component {
+        id: toriiLauncher
+        Torii.LauncherView {}
+    }
+
+    Component {
+        id: toriiNotification
+        Torii.NotificationCard {}
+    }
+
+    Component {
+        id: toriiHistory
+        Torii.HistoryView {}
+    }
+
+    Component {
+        id: toriiOsd
+        Torii.OsdView {}
+    }
+
+    Component {
+        id: toriiPolkit
+        Torii.PolkitView {}
+    }
+
+    Component {
+        id: lofiBar
+        Lofi.Bar {}
+    }
+
+    Component {
+        id: lofiLauncher
+        Lofi.LauncherView {}
+    }
+
+    Component {
+        id: lofiNotification
+        Lofi.NotificationCard {}
+    }
+
+    Component {
+        id: lofiHistory
+        Lofi.HistoryView {}
+    }
+
+    Component {
+        id: lofiOsd
+        Lofi.OsdView {}
+    }
+
+    Component {
+        id: lofiPolkit
+        Lofi.PolkitView {}
+    }
+
+    Component {
+        id: natureBar
+        Nature.Bar {}
+    }
+
+    Component {
+        id: natureLauncher
+        Nature.LauncherView {}
+    }
+
+    Component {
+        id: natureNotification
+        Nature.NotificationCard {}
+    }
+
+    Component {
+        id: natureHistory
+        Nature.HistoryView {}
+    }
+
+    Component {
+        id: natureOsd
+        Nature.OsdView {}
+    }
+
+    Component {
+        id: naturePolkit
+        Nature.PolkitView {}
+    }
+
+    Component {
+        id: steamBar
+        Steam.Bar {}
+    }
+
+    Component {
+        id: steamLauncher
+        Steam.LauncherView {}
+    }
+
+    Component {
+        id: steamNotification
+        Steam.NotificationCard {}
+    }
+
+    Component {
+        id: steamHistory
+        Steam.HistoryView {}
+    }
+
+    Component {
+        id: steamOsd
+        Steam.OsdView {}
+    }
+
+    Component {
+        id: steamPolkit
+        Steam.PolkitView {}
+    }
+
+    Component {
+        id: plainNotification
+        Plain.NotificationCard {}
+    }
+
+    Component {
+        id: plainHistory
+        Plain.HistoryView {}
+    }
+
+    Component {
+        id: plainOsd
+        Plain.OsdView {}
+    }
+
+    Component {
+        id: plainPolkit
+        Plain.PolkitView {}
+    }
+
+    Component {
+        id: plainPreview
+        Plain.PreviewView {}
+    }
+}

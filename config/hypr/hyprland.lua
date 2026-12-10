@@ -10,10 +10,15 @@ local HYPR_DIR = "/home/alexis/.config/hypr"
 local MOD = "SUPER"
 
 local terminal = "foot"
--- The launcher of the chosen bar, or the DMS one (hyprland-theme-picker launcher).
+-- The launcher of the desk shell.
 local launcher = "/home/alexis/bin/hyprland-theme-picker toggle-launcher"
 local filemanager = "luciole"
 local claude = HYPR_DIR .. "/claude/claude_hypr.py"
+-- Calls a function of the desk shell, as `shell("notifications dismissAll")`.
+local function shell(call)
+    return hl.dsp.exec_cmd(
+               "qs ipc -p /home/alexis/.config/quickshell/desk call " .. call)
+end
 
 local BAR_FONT = "Cascadia Code PL"
 
@@ -112,6 +117,8 @@ hl.config({
 -- Environment
 -------------------------------------------------------------------------------
 
+hl.env("XCURSOR_THEME", "default")
+hl.env("HYPRCURSOR_THEME", "default")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("SSH_AUTH_SOCK", (os.getenv("XDG_RUNTIME_DIR") or "/run/user/1000") ..
@@ -124,16 +131,16 @@ hl.env("SSH_AUTH_SOCK", (os.getenv("XDG_RUNTIME_DIR") or "/run/user/1000") ..
 hl.config({
     general = {
         layout = "master",
-        gaps_in = 8,
-        gaps_out = 8,
-        border_size = 4,
+        gaps_in = 10,
+        gaps_out = 10,
+        border_size = 1,
         col = {active_border = colors.active, inactive_border = colors.inactive}
     },
 
     decoration = {
-        rounding = 8,
+        rounding = 16,
         active_opacity = 1,
-        inactive_opacity = 0.95,
+        inactive_opacity = 0.85,
         blur = {enabled = false},
         shadow = {enabled = false}
     },
@@ -236,7 +243,8 @@ end
 -- an unknown one, such as "none", leaves the plain border.
 local DEFAULT_FRAME_STYLE = "steam"
 local function chosen_frame_style()
-    local state_home = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")
+    local state_home = os.getenv("XDG_STATE_HOME") or
+                           (os.getenv("HOME") .. "/.local/state")
     local file = io.open(state_home .. "/hyprland-theme-picker/frame")
     if not file then return DEFAULT_FRAME_STYLE end
     local style = file:read("*l")
@@ -271,7 +279,7 @@ end
 -- Animations
 -------------------------------------------------------------------------------
 
--- Layer surfaces stay unanimated: DMS animates its own panels.
+-- Layer surfaces stay unanimated: the panels of the shell appear at once.
 hl.curve("easeOutQuint", {type = "bezier", points = {{0.23, 1}, {0.32, 1}}})
 hl.curve("linear", {type = "bezier", points = {{0, 0}, {1, 1}}})
 hl.curve("almostLinear", {type = "bezier", points = {{0.5, 0.5}, {0.75, 1}}})
@@ -409,9 +417,10 @@ hl.bind(MOD .. " + t", function() focus_monitor("r") end)
 -- Session
 hl.bind(MOD .. " + SHIFT + r", hl.dsp.reload_config())
 hl.bind(MOD .. " + SHIFT + q", hl.dsp.exit())
-hl.bind(MOD .. " + F12", hl.dsp.exec_cmd("dms ipc call lock lock"))
-hl.bind(MOD .. " + c",
-        hl.dsp.exec_cmd("dms ipc call notifications dismissAllPopups"))
+hl.bind(MOD .. " + F12", hl.dsp.exec_cmd("hyprlock"))
+hl.bind(MOD .. " + c", shell("notifications dismissAll"))
+hl.bind(MOD .. " + b", shell("notifications toggleHistory"))
+hl.bind(MOD .. " + v", shell("clipboard pick"))
 hl.bind(MOD .. " + r", hl.dsp.exec_cmd(claude .. " rename"))
 hl.bind(MOD .. " + w", hl.dsp.exec_cmd(claude .. " switch"))
 
@@ -580,8 +589,3 @@ hl.on("hyprland.start", function()
     assign_later({force_startup = true, focus_after = startup_focus})
     hl.exec_cmd(HYPR_DIR .. "/scripts/autostart.sh")
 end)
-
--- DMS Include Configs
-require("dms.cursor")
-require("dms.outputs")
-require("dms.layout")

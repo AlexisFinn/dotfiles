@@ -11,12 +11,17 @@ Reads ~/.cache/hypr-theme/colors.json and writes to ~/.cache/hypr-theme/:
   borders/<style>.png  one image per style
   borders.lua          {style = {image, sizes, insets, scale, smooth}} for hyprland.lua
 
+  gen-borders.py                 draws every style
+  gen-borders.py <style>...      draws only those styles, keeping the other entries of borders.lua
+  gen-borders.py --list          lists the styles
+
 The corner radius and the native border width come from the running Hyprland session.
 """
 import colorsys
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -131,11 +136,20 @@ class Canvas:
     def paint(self, color, coverage):
         """Draws `color` (one colour or one per pixel) over the image with the given coverage."""
         color = np.broadcast_to(color, self.rgb.shape)
-        coverage = np.clip(coverage, 0, 1)
-        alpha = coverage + self.alpha * (1 - coverage)
-        blended = color * coverage[..., None] + self.rgb * (self.alpha * (1 - coverage))[..., None]
-        self.rgb = blended / np.maximum(alpha, 1e-6)[..., None]
-        self.alpha = alpha
+        coverage = np.broadcast_to(np.clip(coverage, 0, 1), self.alpha.shape)
+        # Most strokes cover a few pixels: blending only their bounding box keeps the styles
+        # made of many small marks fast.
+        rows = np.flatnonzero(coverage.any(axis=1))
+        if rows.size == 0:
+            return
+        cols = np.flatnonzero(coverage.any(axis=0))
+        box = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+        coverage, color = coverage[box], color[box]
+        old_alpha, old_rgb = self.alpha[box], self.rgb[box]
+        alpha = coverage + old_alpha * (1 - coverage)
+        blended = color * coverage[..., None] + old_rgb * (old_alpha * (1 - coverage))[..., None]
+        self.rgb[box] = blended / np.maximum(alpha, 1e-6)[..., None]
+        self.alpha[box] = alpha
 
     def by_side(self, lit, shaded):
         """One colour per pixel: `lit` on the top and left sides, `shaded` on the others."""
@@ -1046,12 +1060,13 @@ def hypr_option(name, default):
         return default
 
 
-def render(colors, rounding, border_size):
-    """Returns {style: (image, meta)} where meta holds the plugin options of the style."""
+def render(colors, rounding, border_size, names):
+    """Returns {style: (image, meta)} for the `names` styles, where meta holds the plugin options
+    of the style."""
     palette = Palette(colors)
     frames = {}
-    for name, style in STYLES.items():
-        canvas, scale, smooth = style(palette, rounding + border_size)
+    for name in names:
+        canvas, scale, smooth = STYLES[name](palette, rounding + border_size)
         frames[name] = (canvas.image(), {
             "image": os.path.join(OUTPUT_DIR, name + ".png"),
             "sizes": canvas.slice,
@@ -1062,11 +1077,27 @@ def render(colors, rounding, border_size):
     return frames
 
 
-def render_lua(frames):
-    lines = ["return {\n"]
+LUA_ENTRY = re.compile(r"^  (\w+) = (\{ .* \}),$")
+
+
+def read_lua_entries():
+    """{style: its table in borders.lua, as written}, empty when the file is missing."""
+    try:
+        with open(META_PATH) as handle:
+            matches = (LUA_ENTRY.match(line) for line in handle)
+            return {m.group(1): m.group(2) for m in matches if m and m.group(1) in STYLES}
+    except FileNotFoundError:
+        return {}
+
+
+def render_lua(frames, kept):
+    """borders.lua for the `frames` just drawn and the `kept` entries of the previous file."""
+    entries = dict(kept)
     for name, (_, meta) in frames.items():
         fields = ", ".join("%s = %s" % (key, json.dumps(value)) for key, value in meta.items())
-        lines.append("  %s = { %s },\n" % (name, fields))
+        entries[name] = "{ %s }" % fields
+    lines = ["return {\n"]
+    lines += ["  %s = %s,\n" % (name, entries[name]) for name in STYLES if name in entries]
     lines.append("}\n")
     return "".join(lines)
 
@@ -1085,18 +1116,26 @@ def write_atomic(path, write):
 
 
 def main():
-    if sys.argv[1:] == ["--list"]:
+    names = sys.argv[1:]
+    if names == ["--list"]:
         print("\n".join(STYLES))
         return 0
+    unknown = [name for name in names if name not in STYLES]
+    if unknown:
+        print("gen-borders: unknown style %s; styles: %s" % (", ".join(unknown), " ".join(STYLES)),
+              file=sys.stderr)
+        return 2
     with open(COLORS_PATH) as handle:
         colors = json.load(handle)
     frames = render(colors,
                     hypr_option("decoration:rounding", DEFAULT_ROUNDING),
-                    hypr_option("general:border_size", DEFAULT_BORDER_SIZE))
+                    hypr_option("general:border_size", DEFAULT_BORDER_SIZE),
+                    names or list(STYLES))
+    kept = read_lua_entries() if names else {}
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     for image, meta in frames.values():
         write_atomic(meta["image"], lambda handle: image.save(handle, "PNG"))
-    write_atomic(META_PATH, lambda handle: handle.write(render_lua(frames).encode()))
+    write_atomic(META_PATH, lambda handle: handle.write(render_lua(frames, kept).encode()))
 
 
 if __name__ == "__main__":

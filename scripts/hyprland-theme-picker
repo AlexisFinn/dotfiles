@@ -1,55 +1,70 @@
 #!/bin/bash
-# Chooses the bar and the window frame of the Hyprland session.
+# Chooses the look of the desk shell and the window frame of the Hyprland session.
 #
-#   hyprland-theme-picker                  picks what to change, then a value, in the DMS launcher
-#   hyprland-theme-picker theme            picks a whole theme in the launcher
-#   hyprland-theme-picker theme <name>     switches bar, frame and launcher to those of that theme
-#   hyprland-theme-picker bar              picks a bar in the DMS launcher
-#   hyprland-theme-picker bar <name>       switches to the bar ~/.config/quickshell/<name>
-#   hyprland-theme-picker bar dms          stops every Quickshell bar and enables the DMS bar again
-#   hyprland-theme-picker frame            picks a window frame in the DMS launcher
+#   hyprland-theme-picker                  picks what to change, then a value, in the launcher
+#   hyprland-theme-picker theme            picks a whole theme, then a palette generator, in the launcher
+#   hyprland-theme-picker theme <name> [generator]
+#                                          switches look, frame and wallpaper to those of that theme
+#   hyprland-theme-picker wallpaper [file] [generator]
+#                                          sets a wallpaper and its palette; look and frame stay
+#   hyprland-theme-picker generator [name] makes the palette of the wallpaper again with that generator
+#   hyprland-theme-picker look             picks a look in the launcher
+#   hyprland-theme-picker look <name>      switches the bar, the launcher and the panels to that look
+#   hyprland-theme-picker frame            picks a window frame in the launcher
 #   hyprland-theme-picker frame <style>    switches to that frame style
 #   hyprland-theme-picker frame none       removes the frame, leaving the plain border
-#   hyprland-theme-picker launcher         picks a launcher in the launcher itself
-#   hyprland-theme-picker launcher bar     uses the launcher of the chosen bar, for Super+x and the menus
-#   hyprland-theme-picker launcher dms     uses the DMS launcher whatever the bar
-#   hyprland-theme-picker toggle-launcher  opens or closes the chosen launcher; meant for a key binding
-#   hyprland-theme-picker dmenu [options]  a `dms dmenu` shown by the chosen launcher; meant for scripts
+#   hyprland-theme-picker toggle-launcher  opens or closes the launcher; meant for a key binding
+#   hyprland-theme-picker dmenu [options]  a menu shown by the launcher; meant for scripts
 #   hyprland-theme-picker list             lists the choices, the current ones marked with *
 #   hyprland-theme-picker status           prints the current choices
-#   hyprland-theme-picker restore          starts the bar chosen last; meant for the session autostart
+#   hyprland-theme-picker restore          starts the desk shell; meant for the session autostart
 #
-# A bar is any directory of ~/.config/quickshell holding a shell.qml; it may bring a launcher of
-# its own, and the DMS one serves when it has none or when the DMS bar is chosen. The frame
-# styles are those of ~/.config/hypr/scripts/gen-borders.py, drawn by the imgborders plugin.
+# The desk shell (~/.config/quickshell/desk) draws the bar, the launcher and the panels of the
+# session in the chosen look. The frame styles are those of ~/.config/hypr/scripts/gen-borders.py,
+# drawn by the imgborders plugin.
 #
-# A theme is a bar, its launcher and a frame that go together. The wallpaper and the colours are
-# no part of it: they are set on their own, and every bar and frame follows them.
+# A theme is a look and a frame that go together, and may name a wallpaper. Setting a wallpaper
+# makes its palette with wpg (wpgtk) and runs ~/.config/hypr/scripts/apply-theme.sh; every look
+# and frame follows the palette. A theme without a wallpaper leaves the wallpaper and the colours
+# as they are. The generators are those of wpg: haishoku, wal, schemer2, colorz and colorthief.
 set -euo pipefail
 
 ME=$(basename "$0")
 STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/hyprland-theme-picker
 
-# Quickshell identifies an instance by the path it was started with: bars are always addressed
-# through this directory, never through the target of a link.
-BARS_DIR=$HOME/.config/quickshell
-DMS_SETTINGS=$(realpath "$HOME/.config/dms/settings.json")
-DMS_BAR_ID=default
-DMS=dms
+# Quickshell identifies an instance by the path it was started with: the shell is always
+# addressed through this directory, never through the target of a link.
+DESK=$HOME/.config/quickshell/desk
+# The shell keeps the chosen look here, and follows the file as soon as it changes.
+DESK_SETTINGS=${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/by-shell/desk/settings.json
 
 GEN_BORDERS=$HOME/.config/hypr/scripts/gen-borders.py
-BORDERS_META=$HOME/.cache/hypr-theme/borders.lua
 FRAME_PLUGIN=imgborders
 FRAME_PLUGIN_URL=https://codeberg.org/zacoons/imgborders
 # Read by hyprland.lua when the choice file is missing; keep both in step.
 DEFAULT_FRAME=steam
 NO_FRAME=none
 
-# One theme per line: its name, its bar and its frame.
-THEMES="steampunk steambar steam
-nature naturebar vines
-lofi lofibar lights
-dms dms none"
+WALLPAPER_DIR=$HOME/wallpapers
+GENERATORS="haishoku
+wal
+schemer2
+colorz
+colorthief"
+# Used for a wallpaper that no generator has been used on yet.
+DEFAULT_GENERATOR=wal
+WPG_TEMPLATES=$HOME/.config/wpg/templates
+WPG_CACHE=$HOME/.cache/wpg
+APPLY_THEME=$HOME/.config/hypr/scripts/apply-theme.sh
+
+# One theme per line: its name, its look, its frame, its wallpaper and its palette generator.
+# The wallpaper is a path (no space; ~ allowed) or - for a theme without a wallpaper of its own.
+# A - generator stands for the one last used with that wallpaper, else $DEFAULT_GENERATOR.
+THEMES="steampunk steam steam ~/wallpapers/steampunk-gear-frame.jpg -
+nature nature vines ~/wallpapers/forest.png -
+lofi lofi lights ~/wallpapers/lofi_cat.png -
+torii torii blossom ~/wallpapers/winter-torii.jpg -
+rune rune eaves ~/wallpapers/forest.png haishoku"
 
 remember() {
     mkdir -p "$STATE_DIR"
@@ -60,99 +75,73 @@ recall() {
     cat "$STATE_DIR/$1" 2>/dev/null || true
 }
 
-# Shows the newline-separated choices of $2 in the chosen launcher, the one equal to $3 marked,
-# and prints the chosen one. Fails when the launcher is cancelled.
+# Shows the newline-separated choices of $2 in the launcher, the one equal to $3 marked, and
+# prints the chosen one. Fails when the launcher is cancelled. With $5 set to previews, each
+# choice is `label<TAB>image`, the image being shown beside the launcher while the choice is
+# selected; the marked and the printed choice are then the label alone.
 pick() {
-    local prompt=$1 choices=$2 active=$3 message=${4:-} index
-    index=$(grep -nxF -- "$active" <<< "$choices" | cut -d: -f1 || true)
+    local prompt=$1 choices=$2 active=$3 message=${4:-} previews=${5:-} index
+    index=$(cut -f1 <<< "$choices" | grep -nxF -- "$active" | cut -d: -f1 || true)
     local args=(-p "$prompt" --no-custom)
+    [ "$previews" = previews ] && args+=(--previews)
     [ -n "$index" ] && args+=(-a "$((index - 1))")
     [ -n "$message" ] && args+=(--mesg "$message")
     menu "${args[@]}" <<< "$choices"
 }
 
-# Bars ---------------------------------------------------------------------------------------------
+# The desk shell ------------------------------------------------------------------------------------
 
-bars() {
-    local shell
-    for shell in "$BARS_DIR"/*/shell.qml; do
-        [ -f "$shell" ] && basename "$(dirname "$shell")"
-    done
-    return 0
+shell_running() {
+    qs list --all 2>/dev/null | grep -qF "$DESK/shell.qml"
 }
 
-is_bar() {
-    [ "$1" != "$DMS" ] && [ -f "$BARS_DIR/$1/shell.qml" ]
+start_shell() {
+    shell_running || qs -n -d -p "$DESK" >/dev/null 2>&1 || true
 }
 
-bar_running() {
-    qs list --all 2>/dev/null | grep -qF "$BARS_DIR/$1/shell.qml"
+ask_shell() {
+    qs ipc -p "$DESK" call "$@"
 }
 
-current_bar() {
-    local name
-    name=$(recall bar)
-    if [ -n "$name" ] && is_bar "$name"; then echo "$name"; else echo "$DMS"; fi
-}
-
-# DMS watches its settings file and adds or removes its bar at once.
-set_dms_bar() {
-    local actual tmp
-    actual=$(jq --arg id "$DMS_BAR_ID" '.barConfigs[] | select(.id == $id) | .enabled' "$DMS_SETTINGS")
-    [ "$actual" = "$1" ] && return 0
-    tmp=$(mktemp "$DMS_SETTINGS.XXXXXX")
-    jq --arg id "$DMS_BAR_ID" --argjson enabled "$1" \
-        '(.barConfigs[] | select(.id == $id) | .enabled) = $enabled' "$DMS_SETTINGS" > "$tmp"
-    /usr/bin/mv -f "$tmp" "$DMS_SETTINGS"
-}
-
-switch_bar() {
-    local name=$1 other
-    if [ "$name" != "$DMS" ] && ! is_bar "$name"; then
-        echo "$ME: no bar named '$name' in $BARS_DIR" >&2
-        exit 1
-    fi
-    for other in $(bars); do
-        if [ "$other" != "$name" ] && bar_running "$other"; then
-            qs kill -p "$BARS_DIR/$other" >/dev/null
-        fi
-    done
-    if [ "$name" = "$DMS" ]; then
-        set_dms_bar true
+looks() {
+    if shell_running; then
+        ask_shell theme list
     else
-        set_dms_bar false
-        qs -n -d -p "$BARS_DIR/$name" >/dev/null 2>&1 || true
+        cut -d' ' -f2 <<< "$THEMES"
     fi
-    remember bar "$name"
 }
 
-pick_bar() {
+current_look() {
+    jq -r '.theme // empty' "$DESK_SETTINGS" 2>/dev/null || true
+}
+
+# A running shell is asked, so that it refuses a look it does not have; otherwise the choice is
+# written where it reads it at startup.
+switch_look() {
+    local tmp
+    if shell_running; then
+        if [ "$(ask_shell theme set "$1")" != true ]; then
+            echo "$ME: no look named '$1'; looks: $(looks | tr '\n' ' ')" >&2
+            exit 1
+        fi
+        return
+    fi
+    mkdir -p "$(dirname "$DESK_SETTINGS")"
+    tmp=$(mktemp "$DESK_SETTINGS.XXXXXX")
+    jq --arg theme "$1" '. + {theme: $theme}' "$DESK_SETTINGS" 2>/dev/null > "$tmp" || jq -n --arg theme "$1" '{theme: $theme}' > "$tmp"
+    /usr/bin/mv -f "$tmp" "$DESK_SETTINGS"
+}
+
+pick_look() {
     local choice
-    choice=$(pick "Barre" "$( { bars; echo "$DMS"; } )" "$(current_bar)") || return 0
-    [ -n "$choice" ] && switch_bar "$choice"
+    choice=$(pick "Habillage" "$(looks)" "$(current_look)") || return 0
+    [ -n "$choice" ] && switch_look "$choice"
 }
 
 # Launcher -----------------------------------------------------------------------------------------
 
-BAR_LAUNCHER=bar
-
-current_launcher() {
-    if [ "$(recall launcher)" = "$DMS" ]; then echo "$DMS"; else echo "$BAR_LAUNCHER"; fi
-}
-
-# Prints the directory of the bar whose launcher serves; fails when the DMS one does.
-launcher_bar() {
-    local bar
-    bar=$(current_bar)
-    [ "$(current_launcher)" = "$BAR_LAUNCHER" ] && [ "$bar" != "$DMS" ] && echo "$BARS_DIR/$bar"
-}
-
 toggle_launcher() {
-    local dir
-    if dir=$(launcher_bar) && qs ipc -p "$dir" call launcher toggle >/dev/null 2>&1; then
-        return 0
-    fi
-    dms ipc call launcher toggle >/dev/null
+    ask_shell launcher toggle >/dev/null
 }
 
 # Prints the JSON list of the row positions in a spec such as "0,3"; fails on any other form.
@@ -160,47 +149,63 @@ positions() {
     [[ "$1" =~ ^[0-9]+(,[0-9]+)*$ ]] && echo "[$1]"
 }
 
-# `dms dmenu` with the same options, shown by the launcher of the bar where it can be: the rows
-# come on stdin, the choice goes to stdout, and a cancelled menu fails. The options the bar's
-# launcher does not know, and a bar without a launcher, go to DMS.
+# A dmenu shown by the launcher of the shell: the rows come on stdin, the choice goes to stdout,
+# and a cancelled menu fails with 1. An option the launcher does not know, or a shell that does
+# not answer, fails with 2. With --previews each row is `label<TAB>image path`; the launcher shows
+# the image of the selected row beside it.
 menu() {
-    local dir prompt="" message="" placeholder="" active="[]" urgent="[]" format=s
-    local prompt_only=false no_custom=false known=true args=("$@")
-    while [ $# -gt 0 ] && $known; do
+    local prompt="" message="" placeholder="" active="[]" urgent="[]" format=s
+    local prompt_only=false no_custom=false with_previews=false
+    while [ $# -gt 0 ]; do
         case "$1" in
         -p | --prompt) prompt=${2:-}; shift ;;
         --mesg) message=${2:-}; shift ;;
         --placeholder) placeholder=${2:-}; shift ;;
-        -a | --active) active=$(positions "${2:-}") || known=false; shift ;;
-        -u | --urgent) urgent=$(positions "${2:-}") || known=false; shift ;;
-        --format) format=${2:-}; [ "$format" = s ] || [ "$format" = i ] || known=false; shift ;;
+        -a | --active) active=$(positions "${2:-}") || { echo "$ME: dmenu: bad rows '${2:-}'" >&2; return 2; }; shift ;;
+        -u | --urgent) urgent=$(positions "${2:-}") || { echo "$ME: dmenu: bad rows '${2:-}'" >&2; return 2; }; shift ;;
+        --format)
+            format=${2:-}
+            if [ "$format" != s ] && [ "$format" != i ]; then
+                echo "$ME: dmenu: unknown format '$format'" >&2
+                return 2
+            fi
+            shift
+            ;;
         --prompt-only) prompt_only=true ;;
         --no-custom) no_custom=true ;;
+        --previews) with_previews=true ;;
         -i | --case-insensitive) ;;
-        *) known=false ;;
+        *)
+            echo "$ME: dmenu: unknown option '$1'" >&2
+            return 2
+            ;;
         esac
         shift || true
     done
-    if ! $known || ! dir=$(launcher_bar); then
-        dms dmenu "${args[@]}"
-        return
-    fi
 
-    local work items status text position
+    local work items previews status text position rows
     work=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/hyprland-theme-picker.XXXXXX")
     mkfifo "$work/reply"
-    if $prompt_only; then items="[]"; else items=$(jq -Rn '[inputs]'); fi
-    jq -n --argjson items "$items" --argjson active "$active" --argjson urgent "$urgent" \
+    if $prompt_only; then
+        rows="[]"
+    elif $with_previews; then
+        rows=$(jq -cRn '[inputs | split("\t")]')
+    else
+        rows=$(jq -cRn '[inputs | [.]]')
+    fi
+    items=$(jq -c 'map(.[0])' <<< "$rows")
+    previews=$(jq -c 'map(.[1] // "")' <<< "$rows")
+    jq -n --argjson items "$items" --argjson previews "$previews" --argjson active "$active" --argjson urgent "$urgent" \
         --arg prompt "$prompt" --arg message "$message" --arg placeholder "$placeholder" \
         --argjson promptOnly "$prompt_only" --argjson noCustom "$no_custom" --arg reply "$work/reply" \
         '$ARGS.named' > "$work/request.json"
     # Opened for reading and writing, so that waiting for the answer can time out.
     exec 3<> "$work/reply"
-    if ! qs ipc -p "$dir" call launcher menu "$work/request.json" >/dev/null 2>&1; then
+    if ! ask_shell launcher menu "$work/request.json" >/dev/null 2>&1; then
         exec 3>&-
         /usr/bin/rm -rf "$work"
-        jq -r '.[]' <<< "$items" | dms dmenu "${args[@]}"
-        return
+        echo "$ME: the desk shell does not answer" >&2
+        return 2
     fi
     status=cancel
     read -r -t 3600 -u 3 status && read -r -t 5 -u 3 text && read -r -t 5 -u 3 position || true
@@ -208,20 +213,6 @@ menu() {
     /usr/bin/rm -rf "$work"
     [ "$status" = ok ] || return 1
     if [ "$format" = i ]; then echo "$position"; else echo "$text"; fi
-}
-
-switch_launcher() {
-    if [ "$1" != "$BAR_LAUNCHER" ] && [ "$1" != "$DMS" ]; then
-        echo "$ME: no launcher named '$1'; launchers: $BAR_LAUNCHER $DMS" >&2
-        exit 1
-    fi
-    remember launcher "$1"
-}
-
-pick_launcher() {
-    local choice
-    choice=$(pick "Lanceur" "$BAR_LAUNCHER"$'\n'"$DMS" "$(current_launcher)") || return 0
-    [ -n "$choice" ] && switch_launcher "$choice"
 }
 
 # Window frames ------------------------------------------------------------------------------------
@@ -267,8 +258,9 @@ switch_frame() {
         exit 1
     fi
     warn_frame_plugin
-    if [ "$style" != "$NO_FRAME" ] && ! grep -q "^  $style = " "$BORDERS_META" 2>/dev/null; then
-        "$GEN_BORDERS"
+    # A palette change redraws only the frame on screen, so the chosen one is drawn again.
+    if [ "$style" != "$NO_FRAME" ]; then
+        "$GEN_BORDERS" "$style"
     fi
     remember frame "$style"
     # hyprland.lua reads the choice at load time.
@@ -289,50 +281,199 @@ themes() {
     cut -d' ' -f1 <<< "$THEMES"
 }
 
-# Prints the bar and the frame of the theme $1; fails when there is no such theme.
+# Prints the look, the frame, the wallpaper and the generator of the theme $1; fails when there
+# is no such theme.
 theme_parts() {
-    local name bar frame
-    while read -r name bar frame; do
+    local name look frame wallpaper generator
+    while read -r name look frame wallpaper generator; do
         if [ "$name" = "$1" ]; then
-            echo "$bar $frame"
+            echo "$look $frame $wallpaper $generator"
             return 0
         fi
     done <<< "$THEMES"
     return 1
 }
 
-# Prints the theme the current bar, frame and launcher make up, or nothing when they are mixed.
+# Prints the wallpaper of the theme $1 with ~ expanded, or nothing when it has none.
+theme_wallpaper() {
+    local parts look frame wallpaper generator
+    parts=$(theme_parts "$1") || return 0
+    read -r look frame wallpaper generator <<< "$parts"
+    [ "$wallpaper" = - ] || echo "${wallpaper/#\~/$HOME}"
+}
+
+# Prints the theme the current look and frame make up, or nothing when they are mixed.
 current_theme() {
-    local name bar frame
-    [ "$(current_launcher)" = "$BAR_LAUNCHER" ] || [ "$(current_bar)" = "$DMS" ] || return 0
-    while read -r name bar frame; do
-        if [ "$bar" = "$(current_bar)" ] && [ "$frame" = "$(current_frame)" ]; then
+    local name look frame rest
+    while read -r name look frame rest; do
+        if [ "$look" = "$(current_look)" ] && [ "$frame" = "$(current_frame)" ]; then
             echo "$name"
             return 0
         fi
     done <<< "$THEMES"
 }
 
+# Switches to the theme $1; $2 is the generator that overrides the one of the theme. The frame is
+# drawn by the wallpaper change when the theme has a wallpaper, so that Hyprland reloads once.
 switch_theme() {
-    local parts bar frame
+    local parts look frame wallpaper generator
     if ! parts=$(theme_parts "$1"); then
         echo "$ME: no theme named '$1'; themes: $(themes | tr '\n' ' ')" >&2
         exit 1
     fi
-    read -r bar frame <<< "$parts"
-    if [ "$bar" != "$DMS" ] && ! is_bar "$bar"; then
-        echo "$ME: the bar '$bar' of the theme '$1' is missing from $BARS_DIR" >&2
+    read -r look frame wallpaper generator <<< "$parts"
+    [ -n "${2:-}" ] && generator=$2
+    switch_look "$look"
+    if [ "$wallpaper" = - ]; then
+        switch_frame "$frame"
+        return
+    fi
+    if ! is_frame "$frame"; then
+        echo "$ME: no frame style named '$frame'" >&2
         exit 1
     fi
-    switch_frame "$frame"
-    switch_bar "$bar"
-    switch_launcher "$BAR_LAUNCHER"
+    warn_frame_plugin
+    remember frame "$frame"
+    set_wallpaper "${wallpaper/#\~/$HOME}" "$generator"
+}
+
+# The themes with the wallpaper of each as a preview, one `name<TAB>image` per line.
+theme_previews() {
+    local name
+    while read -r name; do
+        printf '%s\t%s\n' "$name" "$(theme_wallpaper "$name")"
+    done < <(themes)
 }
 
 pick_theme() {
-    local choice
-    choice=$(pick "Thème" "$(themes)" "$(current_theme)") || return 0
-    [ -n "$choice" ] && switch_theme "$choice"
+    local choice wallpaper generator
+    choice=$(pick "Thème" "$(theme_previews)" "$(current_theme)" "" previews) || return 0
+    [ -n "$choice" ] || return 0
+    wallpaper=$(theme_wallpaper "$choice")
+    if [ -n "$wallpaper" ]; then
+        generator=$(pick_generator_for "$wallpaper" "$(theme_generator "$choice")") || return 0
+    fi
+    switch_theme "$choice" "${generator:-}"
+}
+
+# Wallpapers and palettes -----------------------------------------------------------------------------
+
+is_generator() {
+    grep -qxF -- "$1" <<< "$GENERATORS"
+}
+
+# The file maps each wallpaper to the generator last used on it: `path<TAB>generator` lines.
+GENERATOR_TABLE=$STATE_DIR/wallpaper-generators
+
+last_generator() {
+    local path generator
+    while IFS=$'\t' read -r path generator; do
+        if [ "$path" = "$1" ]; then
+            echo "$generator"
+            return 0
+        fi
+    done 2>/dev/null < "$GENERATOR_TABLE" || true
+}
+
+remember_generator() {
+    local path generator kept=""
+    while IFS=$'\t' read -r path generator; do
+        [ "$path" = "$1" ] || kept+=$path$'\t'$generator$'\n'
+    done 2>/dev/null < "$GENERATOR_TABLE" || true
+    mkdir -p "$STATE_DIR"
+    printf '%s%s\t%s\n' "$kept" "$1" "$2" > "$GENERATOR_TABLE"
+}
+
+# The generator to use on the wallpaper $1: $2 when it names one, else the last one used on that
+# wallpaper, else the default.
+resolve_generator() {
+    local generator=${2:-}
+    if [ -z "$generator" ] || [ "$generator" = - ]; then
+        generator=$(last_generator "$1")
+    fi
+    echo "${generator:-$DEFAULT_GENERATOR}"
+}
+
+# The generator of the theme $1 for its wallpaper.
+theme_generator() {
+    local parts look frame wallpaper generator
+    parts=$(theme_parts "$1")
+    read -r look frame wallpaper generator <<< "$parts"
+    resolve_generator "${wallpaper/#\~/$HOME}" "$generator"
+}
+
+current_wallpaper() {
+    local path
+    path=$(recall wallpaper)
+    [ -n "$path" ] || path=$(readlink "$HOME/.config/wpg/.current" 2>/dev/null || true)
+    echo "$path"
+}
+
+current_generator() {
+    recall generator
+}
+
+# Prints the absolute path of the image named $1, as a path or as a file of $WALLPAPER_DIR.
+wallpaper_path() {
+    local path=${1/#\~/$HOME}
+    [ -f "$path" ] || path=$WALLPAPER_DIR/$1
+    [ -f "$path" ] || return 1
+    realpath -s -- "$path"
+}
+
+# Sets the wallpaper $1 and makes its palette with the generator $2, then has Hyprland and the
+# frame follow it. wpg makes the palette of an image it has not seen when given its path.
+set_wallpaper() {
+    local image=$1 generator=$2
+    if [ ! -f "$image" ]; then
+        echo "$ME: no wallpaper file '$image'" >&2
+        exit 1
+    fi
+    if ! is_generator "$generator"; then
+        echo "$ME: no generator named '$generator'; generators: $(tr '\n' ' ' <<< "$GENERATORS")" >&2
+        exit 1
+    fi
+    wpg --backend "$generator" -s "$image"
+    /usr/bin/mkdir -p "$WPG_CACHE"
+    /usr/bin/cp -f "$WPG_TEMPLATES/sequences" "$WPG_TEMPLATES/colors-rofi-dark.rasi" "$WPG_CACHE/"
+    "$APPLY_THEME"
+    remember wallpaper "$image"
+    remember generator "$generator"
+    remember_generator "$image" "$generator"
+}
+
+# Shows the generators, the one resolved for the wallpaper $1 marked ($2 overrides it), and
+# prints the chosen one. Fails when the launcher is cancelled.
+pick_generator_for() {
+    pick "Palette" "$GENERATORS" "$(resolve_generator "$1" "${2:-}")" "$(basename "$1")"
+}
+
+wallpaper_files() {
+    find "$WALLPAPER_DIR/" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | sort
+}
+
+pick_wallpaper() {
+    local choice image generator
+    choice=$(pick "Fond d'écran" "$(wallpaper_files | while read -r image; do printf '%s\t%s\n' "$(basename "$image")" "$image"; done)" \
+        "$(basename "$(current_wallpaper)")" "" previews) || return 0
+    [ -n "$choice" ] || return 0
+    image=$WALLPAPER_DIR/$choice
+    generator=$(pick_generator_for "$image") || return 0
+    set_wallpaper "$image" "$generator"
+}
+
+# Makes the palette of the current wallpaper again with the generator $1, or the one picked.
+switch_generator() {
+    local image generator=${1:-}
+    image=$(current_wallpaper)
+    if [ -z "$image" ]; then
+        echo "$ME: no current wallpaper" >&2
+        exit 1
+    fi
+    if [ -z "$generator" ]; then
+        generator=$(pick_generator_for "$image" "$(current_generator)") || return 0
+    fi
+    set_wallpaper "$image" "$generator"
 }
 
 # Commands -----------------------------------------------------------------------------------------
@@ -347,25 +488,34 @@ marked() {
 case "${1:-}" in
 "")
     theme=$(current_theme)
-    kind=$(pick "Apparence" "Thème complet : ${theme:-mélange}"$'\n'"Barre : $(current_bar)"$'\n'"Bordures : $(current_frame)"$'\n'"Lanceur : $(current_launcher)" "") || exit 0
+    kind=$(pick "Apparence" "Thème complet : ${theme:-mélange}"$'\n'"Habillage : $(current_look)"$'\n'"Bordures : $(current_frame)"$'\n'"Fond d'écran : $(basename "$(current_wallpaper)")"$'\n'"Palette : $(current_generator)" "") || exit 0
     case "$kind" in
     Thème*) pick_theme ;;
-    Barre*) pick_bar ;;
+    Habillage*) pick_look ;;
     Bordures*) pick_frame ;;
-    Lanceur*) pick_launcher ;;
+    Fond*) pick_wallpaper ;;
+    Palette*) switch_generator ;;
     esac
     ;;
 theme)
-    if [ $# -ge 2 ]; then switch_theme "$2"; else pick_theme; fi
+    if [ $# -ge 2 ]; then switch_theme "$2" "${3:-}"; else pick_theme; fi
     ;;
-bar)
-    if [ $# -ge 2 ]; then switch_bar "$2"; else pick_bar; fi
+wallpaper)
+    if [ $# -ge 2 ]; then
+        image=$(wallpaper_path "$2") || { echo "$ME: no wallpaper file '$2'" >&2; exit 1; }
+        set_wallpaper "$image" "$(resolve_generator "$image" "${3:-}")"
+    else
+        pick_wallpaper
+    fi
+    ;;
+generator)
+    switch_generator "${2:-}"
+    ;;
+look)
+    if [ $# -ge 2 ]; then switch_look "$2"; else pick_look; fi
     ;;
 frame)
     if [ $# -ge 2 ]; then switch_frame "$2"; else pick_frame; fi
-    ;;
-launcher)
-    if [ $# -ge 2 ]; then switch_launcher "$2"; else pick_launcher; fi
     ;;
 toggle-launcher)
     toggle_launcher
@@ -377,27 +527,30 @@ dmenu)
 list)
     echo "theme"
     themes | marked "$(current_theme)"
-    echo "bar"
-    { bars; echo "$DMS"; } | marked "$(current_bar)"
+    echo "look"
+    looks | marked "$(current_look)"
     echo "frame"
     { frames; echo "$NO_FRAME"; } | marked "$(current_frame)"
-    echo "launcher"
-    printf '%s\n' "$BAR_LAUNCHER" "$DMS" | marked "$(current_launcher)"
+    echo "wallpaper"
+    wallpaper_files | while read -r image; do basename "$image"; done | marked "$(basename "$(current_wallpaper)")"
+    echo "generator"
+    echo "$GENERATORS" | marked "$(current_generator)"
     warn_frame_plugin
     ;;
 status)
     theme=$(current_theme)
     echo "theme: ${theme:-mixed}"
-    echo "bar: $(current_bar)"
+    echo "look: $(current_look)"
     echo "frame: $(current_frame)"
-    echo "launcher: $(current_launcher)"
+    echo "wallpaper: $(current_wallpaper)"
+    echo "generator: $(current_generator)"
     warn_frame_plugin
     ;;
 restore)
-    switch_bar "$(current_bar)"
+    start_shell
     ;;
 -h | --help | help)
-    sed -n '2,27p' "$0" | sed 's/^# \?//'
+    sed -n '2,29p' "$0" | sed 's/^# \?//'
     ;;
 *)
     echo "$ME: unknown command '$1'; see $ME help" >&2
