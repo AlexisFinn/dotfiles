@@ -18,6 +18,12 @@ import qs.themes.steam as Steam
 //   osd           the on-screen display
 //   polkit        the password dialog of the polkit agent
 //   preview       the image of the selected launcher row, shown beside the launcher
+// A theme may also set `launcherEntry` to "rise": its launcher then rises from the bottom edge of
+// the screen, stays against it, and sinks back on closing. Without it, the launcher stands in the
+// middle of the screen and opens at once.
+// A theme may give `launcherFrame` too: what the launcher window shows about the edges of the
+// screen, behind the launcher. It is handed `shown`, from 0 while the launcher is below the screen
+// to 1 once it is in place.
 // A theme must give the first two. For the others, the plain part serves a theme that has none
 // of its own. The bell of the notifications belongs to the bar of each theme.
 // A new theme is a directory beside this file, added here.
@@ -34,6 +40,8 @@ Singleton {
             torii: {
                 bar: toriiBar,
                 launcher: toriiLauncher,
+                launcherEntry: "rise",
+                launcherFrame: toriiLauncherFrame,
                 notification: toriiNotification,
                 history: toriiHistory,
                 osd: toriiOsd,
@@ -128,6 +136,11 @@ Singleton {
     Component {
         id: toriiLauncher
         Torii.LauncherView {}
+    }
+
+    Component {
+        id: toriiLauncherFrame
+        Torii.LauncherFrame {}
     }
 
     Component {

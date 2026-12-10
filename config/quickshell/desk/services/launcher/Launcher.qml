@@ -102,7 +102,12 @@ Singleton {
         rows = !open ? [] : menu ? menuRows(menu) : applicationRows(DesktopEntries.applications.values, usage);
     }
 
-    onOpenChanged: refresh()
+    // The rows stay while the launcher closes, so that it keeps its content as it goes away. The
+    // launcher window empties them with `refresh()` once it is hidden.
+    onOpenChanged: {
+        if (open)
+            refresh();
+    }
 
     function show(request) {
         answer("cancel", "");

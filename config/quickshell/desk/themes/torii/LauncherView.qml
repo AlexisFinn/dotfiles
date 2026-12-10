@@ -28,6 +28,10 @@ Item {
     readonly property int tieDepth: 16
     readonly property int drift: 27
 
+    // How far the drawing may spill out of the launcher: the mist behind the wanderer and the
+    // blossom in the top right corner reach past its edges.
+    readonly property int bleed: 40
+
     Rectangle {
         id: pane
         x: shrine.inset + shrine.post - 5
@@ -40,6 +44,7 @@ Item {
     Canvas {
         id: scene
         anchors.fill: parent
+        anchors.margins: -shrine.bleed
 
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -54,6 +59,9 @@ Item {
         onPaint: {
             const ctx = getContext("2d");
             ctx.reset();
+            ctx.translate(shrine.bleed, shrine.bleed);
+            const width = shrine.width;
+            const height = shrine.height;
             const tones = Theme.blossom;
             const tieTop = shrine.gateTop + shrine.tie;
             const tieOut = 28;
