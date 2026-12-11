@@ -504,6 +504,48 @@ function menhirCrown(x, y, width, height, dome, from, to) {
     return points;
 }
 
+// A lesser standing stone in the box (x, y, width, height), with moss on its crown and its rune
+// awake. `seed` sets its moss apart. `o`: { stone, moss, rune }: the tones of each.
+function waystone(ctx, x, y, width, height, seed, o) {
+    const dome = height * 0.35;
+    hewn(ctx, () => menhir(ctx, x, y, width, height, dome), o.stone, 2);
+    moss(ctx, menhirCrown(x, y, width, height, dome, 0.25, 2.3), width * 0.082, seed, o.moss, width * 0.125);
+    rune(ctx, x + width * 0.52, y + height * 0.42, width * 0.2, 1, {
+        turns: 1.7,
+        start: 2.3,
+        width: Math.max(1.4, width * 0.036),
+        groove: null,
+        tones: o.rune,
+        halo: width * 0.27
+    });
+}
+
+// The points of the quadratic curve from `a` through the control `c` to `b`, `count` steps apart.
+function arc(a, c, b, count) {
+    const points = [];
+    for (let step = 0; step <= count; step++) {
+        const t = step / count;
+        const u = 1 - t;
+        points.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+    }
+    return points;
+}
+
+// A limb along the quadratic curve from `a` through the control `c` to `b`: `from` wide at `a`,
+// it thins to `to` at `b`. `color` must be opaque.
+function taper(ctx, a, c, b, from, to, color) {
+    const points = arc(a, c, b, 16);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = color;
+    for (let step = 0; step < 16; step++) {
+        ctx.beginPath();
+        ctx.moveTo(points[step][0], points[step][1]);
+        ctx.lineTo(points[step + 1][0], points[step + 1][1]);
+        ctx.lineWidth = from + (to - from) * (step + 0.5) / 16;
+        ctx.stroke();
+    }
+}
+
 // A cottage `width` wide standing on `ground` from `x`: plank walls, a doorway full of
 // lamplight, and a tall roof with a round lit window in its gable.
 // `o`: { wall, wallDeep, post, lamp, lampCore, roof }: `roof` holds the colours of `roof()`.

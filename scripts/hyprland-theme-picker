@@ -61,10 +61,12 @@ APPLY_THEME=$HOME/.config/hypr/scripts/apply-theme.sh
 # The wallpaper is a path (no space; ~ allowed) or - for a theme without a wallpaper of its own.
 # A - generator stands for the one last used with that wallpaper, else $DEFAULT_GENERATOR.
 THEMES="steampunk steam steam ~/wallpapers/steampunk-gear-frame.jpg -
-nature nature vines ~/wallpapers/forest.png -
+nature nature vines ~/wallpapers/sakura-shrine.jpg -
 lofi lofi lights ~/wallpapers/lofi_cat.png -
 torii torii blossom ~/wallpapers/winter-torii.jpg -
-rune rune eaves ~/wallpapers/forest.png haishoku"
+rune rune eaves ~/wallpapers/forest.png haishoku
+kanagawa kanagawa waves ~/wallpapers/kanagawa.jpg -
+hisoka hisoka cards ~/wallpapers/hisoka.jpg -"
 
 remember() {
     mkdir -p "$STATE_DIR"
@@ -334,7 +336,8 @@ switch_theme() {
     fi
     warn_frame_plugin
     remember frame "$frame"
-    set_wallpaper "${wallpaper/#\~/$HOME}" "$generator"
+    wallpaper=${wallpaper/#\~/$HOME}
+    set_wallpaper "$wallpaper" "$(resolve_generator "$wallpaper" "$generator")"
 }
 
 # The themes with the wallpaper of each as a preview, one `name<TAB>image` per line.

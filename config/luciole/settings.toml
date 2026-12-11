@@ -7,4 +7,4 @@ show_hidden = true
 show_preview = false
 sort_by = "modified"
 sort_descending = true
-view_mode = "list"
+view_mode = "grid"

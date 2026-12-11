@@ -1042,10 +1042,128 @@ def eaves(palette, radius):
     return canvas, 1, True
 
 
+def waves(palette, radius):
+    """A line of sea around the window, as a woodblock print draws it: a band of Prussian blue
+    inside an ink line, whose outer edge rises in small crests leaning the way the side runs,
+    each capped with foam. A small vermilion seal is set in each corner.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The sea lies level round a corner and at both ends of
+    a strip, which holds a whole number of crests."""
+    thickness = 14
+    level = 6.0
+    rise = 4.8
+    crest = 24
+    period = 4 * crest
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    hue = hls(palette.accent)[0]
+    if not 0.54 < hue < 0.7:
+        hue = 0.62
+    ink = np.array(colorsys.hls_to_rgb(hue, 0.15, 0.62))
+    indigo = np.array(colorsys.hls_to_rgb(hue, 0.29, 0.6))
+    blue = np.array(colorsys.hls_to_rgb(hue - 0.02, 0.5, 0.42))
+    foam = np.array(colorsys.hls_to_rgb(0.12, 0.95, 0.6))
+    seal = np.array(colorsys.hls_to_rgb(0.012, 0.47, 0.66))
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        region = strip | corner
+        # Each crest swells slowly and falls short, like a wave about to break.
+        phase = np.clip(((x - corner_size) % crest) / crest, 0, 1)
+        edge = level + np.where(strip, rise * np.sin(math.pi * phase ** 1.8), 0)
+
+        def cover(start, end):
+            return np.clip(canvas.d - start + 0.5, 0, 1) * np.clip(end - canvas.d + 0.5, 0, 1) * region
+
+        canvas.paint(ink, cover(0.6, edge + 1.1))
+        canvas.paint(indigo, cover(1.6, edge))
+        canvas.paint(blue, cover(1.6, 3.1))
+        canvas.paint(foam, cover(edge - 2.0, edge))
+
+    # The seal sits in the sea, on the diagonal of each corner.
+    offset = thickness + radius - (radius + 3.4) * SQRT1_2
+    fx = np.minimum(canvas.x, size - canvas.x)
+    fy = np.minimum(canvas.y, size - canvas.y)
+    lozenge = np.abs(fx - offset) + np.abs(fy - offset)
+    canvas.paint(ink, np.clip(4.4 - lozenge + 0.5, 0, 1))
+    canvas.paint(seal, np.clip(3.3 - lozenge + 0.5, 0, 1))
+    return canvas, 1, True
+
+
+def cards(palette, radius):
+    """A strand of pink gum stretched round the window, glossy on its outer side, on which the
+    four suits of a deck are stuck in turn along each side: the spade and the club in cream, the
+    heart and the diamond in red, each standing with its head away from the window.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left."""
+    thickness = 15
+    line = 7.0
+    pip = 4.7
+    period = 176
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    gum = np.array(colorsys.hls_to_rgb(0.895, 0.68, 0.82))
+    deep = np.array(colorsys.hls_to_rgb(0.87, 0.44, 0.62))
+    cream = np.array(colorsys.hls_to_rgb(0.1, 0.93, 0.45))
+    red = np.array(colorsys.hls_to_rgb(0.965, 0.56, 0.8))
+
+    # Each suit as a signed distance, about (0, 0), `v` growing away from the window.
+    def heart(u, v):
+        lobes = np.minimum(np.hypot(u - 0.5 * pip, v - 0.25 * pip),
+                           np.hypot(u + 0.5 * pip, v - 0.25 * pip)) - 0.55 * pip
+        point = np.maximum(0.78 * np.abs(u) - 0.62 * v - 0.62 * pip, v - 0.25 * pip)
+        return np.minimum(lobes, point)
+
+    def stem(u, v):
+        return np.maximum(np.abs(u) - (0.1 * pip + 0.45 * (-v - 0.3 * pip)),
+                          np.maximum(-v - pip, v + 0.3 * pip))
+
+    def spade(u, v):
+        return np.minimum(heart(u, 0.15 * pip - v), stem(u, v))
+
+    def club(u, v):
+        leaves = np.minimum(np.hypot(u, v - 0.5 * pip),
+                            np.minimum(np.hypot(u - 0.52 * pip, v + 0.1 * pip),
+                                       np.hypot(u + 0.52 * pip, v + 0.1 * pip))) - 0.45 * pip
+        return np.minimum(leaves, stem(u, v))
+
+    def diamond(u, v):
+        return (1.3 * np.abs(u) + np.abs(v) - pip) * 0.6
+
+    suits = ((22, spade, cream), (66, heart, red), (110, club, cream), (154, diamond, red))
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        region = strip | corner
+        across = canvas.d - line
+        canvas.paint(np.zeros(3), 0.25 * np.clip(1.9 - np.abs(across + 0.8) + 0.5, 0, 1) * region)
+        canvas.paint(deep, np.clip(1.7 - np.abs(across) + 0.5, 0, 1) * region)
+        canvas.paint(gum, np.clip(1.0 - np.abs(across - 0.3) + 0.5, 0, 1) * region)
+        canvas.paint(np.ones(3), 0.55 * np.clip(0.35 - np.abs(across - 0.8) + 0.5, 0, 1) * region)
+
+        for position, shape, tint in suits:
+            distance = shape(x - corner_size - position, (thickness - y) - line)
+            canvas.paint(np.zeros(3), 0.45 * np.clip(1.3 - distance + 0.5, 0, 1) * strip)
+            canvas.paint(tint, np.clip(0.5 - distance, 0, 1) * strip)
+    return canvas, 1, True
+
+
 STYLES = {"aurora": aurora, "bezel": bezel, "deco": deco, "ribbon": ribbon, "pixel": pixel,
           "vines": vines, "cyber": cyber,
           "machine": machine, "steam": steam, "lights": lights, "blossom": blossom,
-          "eaves": eaves}
+          "eaves": eaves, "waves": waves, "cards": cards}
 
 
 # Output ------------------------------------------------------------------------------------------

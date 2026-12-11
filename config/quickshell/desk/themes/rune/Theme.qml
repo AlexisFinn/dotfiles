@@ -5,8 +5,8 @@ import Quickshell
 import qs.core
 
 // An enchanted glade at night: the cold light of the runes follows the accent of the wallpaper
-// palette and the stone its background; the moss, the timber, the gold of the eaves and the
-// lamplight of the cottage are fixed.
+// palette and the stone its background; the moss, the foliage, the timber, the earth, the gold
+// of the eaves and the lamplight of the cottage are fixed.
 Singleton {
     id: root
 
@@ -33,11 +33,20 @@ Singleton {
     readonly property color wood: Qt.hsla(0.74, 0.16, 0.3, 1)
     readonly property color woodLight: Qt.hsla(0.7, 0.24, 0.58, 1)
     readonly property color woodDeep: Qt.hsla(0.72, 0.28, 0.13, 1)
+    readonly property color bark: Qt.hsla(0.73, 0.2, 0.22, 1)
 
     readonly property color tile: Qt.hsla(0.69, 0.32, 0.4, 1)
     readonly property color tileDeep: Qt.hsla(0.7, 0.36, 0.2, 1)
     readonly property color board: Qt.hsla(0.72, 0.2, 0.7, 1)
     readonly property color gold: Qt.hsla(0.115, 0.62, 0.66, 1)
+
+    readonly property color leaf: Qt.hsla(0.63, 0.36, 0.19, 1)
+    readonly property color leafDeep: Qt.hsla(0.66, 0.44, 0.09, 1)
+    readonly property color leafLight: Qt.hsla(0.6, 0.36, 0.27, 1)
+    readonly property color bloom: Qt.hsla(0.83, 0.24, 0.29, 1)
+
+    readonly property color earth: Qt.hsla(0.06, 0.26, 0.1, 1)
+    readonly property color earthLight: Qt.hsla(0.07, 0.26, 0.2, 1)
 
     readonly property color lamp: Qt.hsla(0.085, 0.95, 0.6, 1)
     readonly property color lampCore: Qt.hsla(0.12, 1, 0.84, 1)

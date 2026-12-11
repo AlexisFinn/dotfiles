@@ -300,3 +300,143 @@ function bellflower(ctx, x, y, fill, line, vein, heart, stalk, light, dark) {
         ctx.stroke();
     }
 }
+
+// The outline of a broad leaf standing on its base in the box (x, y, width, height): the base
+// in the middle of the bottom side, the tip on the top side, a little off the middle.
+function bladeOutline(ctx, x, y, width, height) {
+    const X = u => x + u * width, Y = v => y + v * height;
+    ctx.beginPath();
+    ctx.moveTo(X(0.5), Y(1));
+    ctx.bezierCurveTo(X(0.8), Y(1.02), X(1), Y(0.86), X(1), Y(0.62));
+    ctx.bezierCurveTo(X(1), Y(0.34), X(0.66), Y(0.1), X(0.53), Y(0));
+    ctx.bezierCurveTo(X(0.36), Y(0.1), X(0), Y(0.34), X(0), Y(0.62));
+    ctx.bezierCurveTo(X(0), Y(0.86), X(0.2), Y(1.02), X(0.5), Y(1));
+    ctx.closePath();
+}
+
+// A broad leaf in that box, over its shadow: two tones on either side of its midrib, veins
+// that curve up from the midrib to the margin, and a rim. `o`: { fill, light, rim, vein, veins }.
+function blade(ctx, x, y, width, height, o) {
+    const X = u => x + u * width, Y = v => y + v * height;
+    // The midrib runs from the base to the tip; `rib(t)` is the point at `t` along it.
+    const rib = t => {
+        const r = 1 - t;
+        return [r * r * r * 0.5 + 3 * r * r * t * 0.5 + 3 * r * t * t * 0.47 + t * t * t * 0.53, r * r * r + 3 * r * r * t * 0.6 + 3 * r * t * t * 0.3];
+    };
+    const midrib = () => {
+        ctx.moveTo(X(0.5), Y(1));
+        ctx.bezierCurveTo(X(0.5), Y(0.6), X(0.47), Y(0.3), X(0.53), Y(0));
+    };
+
+    ctx.save();
+    ctx.translate(3, 6);
+    bladeOutline(ctx, x, y, width, height);
+    ctx.fillStyle = Qt.rgba(0, 0, 0, 0.35);
+    ctx.fill();
+    ctx.restore();
+
+    bladeOutline(ctx, x, y, width, height);
+    ctx.fillStyle = o.fill;
+    ctx.fill();
+
+    ctx.save();
+    bladeOutline(ctx, x, y, width, height);
+    ctx.clip();
+    ctx.beginPath();
+    midrib();
+    ctx.lineTo(X(1), Y(0));
+    ctx.lineTo(X(1), Y(1.03));
+    ctx.closePath();
+    ctx.fillStyle = o.light;
+    ctx.fill();
+
+    ctx.lineCap = "round";
+    ctx.strokeStyle = o.vein;
+    ctx.lineWidth = Math.max(1, width / 420);
+    for (let index = 0; index < o.veins; index++) {
+        const [u, v] = rib(0.12 + 0.74 * index / Math.max(1, o.veins - 1));
+        for (let side = -1; side <= 1; side += 2) {
+            ctx.beginPath();
+            ctx.moveTo(X(u), Y(v));
+            ctx.quadraticCurveTo(X(u + side * 0.26), Y(v - 0.03), X(u + side * 0.5), Y(v - 0.2));
+            ctx.stroke();
+        }
+    }
+    ctx.beginPath();
+    midrib();
+    ctx.lineWidth = Math.max(1.5, width / 260);
+    ctx.stroke();
+    ctx.restore();
+
+    bladeOutline(ctx, x, y, width, height);
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = o.rim;
+    ctx.stroke();
+}
+
+// A wide open flower of five broad petals that overlap, each outlined in ink, a deep throat and
+// a pale column of stamens leaning out of it. `o`: { petal, deep, throat, heart, ink }.
+function hibiscus(ctx, x, y, radius, rotation, o) {
+    const r = radius;
+    const petal = () => {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-0.8 * r, -0.3 * r, -0.72 * r, -1.08 * r, -0.04 * r, -r);
+        ctx.bezierCurveTo(0.66 * r, -1.06 * r, 0.8 * r, -0.36 * r, 0, 0);
+        ctx.closePath();
+    };
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+    ctx.lineJoin = "round";
+    for (let index = 0; index < 5; index++) {
+        ctx.save();
+        ctx.rotate(index * 2 * Math.PI / 5);
+        petal();
+        ctx.fillStyle = o.petal;
+        ctx.fill();
+        // The side of each petal that lies under its neighbour is in shade.
+        ctx.save();
+        petal();
+        ctx.clip();
+        ctx.beginPath();
+        ctx.ellipse(-1.5 * r, -1.25 * r, 1.25 * r, 1.5 * r);
+        ctx.fillStyle = o.deep;
+        ctx.fill();
+        ctx.restore();
+        petal();
+        ctx.lineWidth = Math.max(1.2, r / 22);
+        ctx.strokeStyle = o.ink;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, -0.3 * r);
+        ctx.quadraticCurveTo(0.05 * r, -0.6 * r, -0.02 * r, -0.82 * r);
+        ctx.lineWidth = Math.max(0.7, r / 40);
+        ctx.strokeStyle = o.deep;
+        ctx.stroke();
+        ctx.restore();
+    }
+    const throat = ctx.createRadialGradient(0, 0, 0.06 * r, 0, 0, 0.5 * r);
+    throat.addColorStop(0, o.throat);
+    throat.addColorStop(1, Qt.rgba(o.throat.r, o.throat.g, o.throat.b, 0));
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.5 * r, 0, 2 * Math.PI);
+    ctx.fillStyle = throat;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(0.2 * r, -0.12 * r, 0.3 * r, -0.36 * r);
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(1.6, 0.085 * r);
+    ctx.strokeStyle = o.heart;
+    ctx.stroke();
+    for (let index = 0; index < 4; index++) {
+        ctx.beginPath();
+        ctx.arc((0.2 + 0.05 * index) * r + (index % 2 ? 0.07 : -0.05) * r, (-0.2 - 0.07 * index) * r, Math.max(1, 0.05 * r), 0, 2 * Math.PI);
+        ctx.fillStyle = o.heart;
+        ctx.fill();
+    }
+    ctx.restore();
+}

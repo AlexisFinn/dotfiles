@@ -9,6 +9,8 @@ import qs.themes.torii as Torii
 import qs.themes.lofi as Lofi
 import qs.themes.nature as Nature
 import qs.themes.steam as Steam
+import qs.themes.kanagawa as Kanagawa
+import qs.themes.hisoka as Hisoka
 
 // The themes, by name. Each one gives parts, which the surfaces load with `part()`:
 //   bar           what a bar shows; its implicit height sets the thickness of the bar
@@ -18,12 +20,17 @@ import qs.themes.steam as Steam
 //   osd           the on-screen display
 //   polkit        the password dialog of the polkit agent
 //   preview       the image of the selected launcher row, shown beside the launcher
-// A theme may also set `launcherEntry` to "rise": its launcher then rises from the bottom edge of
-// the screen, stays against it, and sinks back on closing. Without it, the launcher stands in the
-// middle of the screen and opens at once.
+// A theme may also set `launcherEntry`: its launcher then comes in as `shown` goes from 0 to 1,
+// and goes out the same way on closing.
+//   "rise"    it stands against the bottom edge of the screen, and the window moves the whole
+//             of it, from below the screen
+//   "emerge"  it stands against the bottom edge of the screen and is handed `shown`, to move
+//             what it wants
+//   "unfold"  it stands in the middle of the screen and is handed `shown`, to move what it wants
+// Without it, the launcher stands in the middle of the screen and opens at once. A launcher that
+// comes in may say how long the way takes, with `openDuration` and `closeDuration`.
 // A theme may give `launcherFrame` too: what the launcher window shows about the edges of the
-// screen, behind the launcher. It is handed `shown`, from 0 while the launcher is below the screen
-// to 1 once it is in place.
+// screen, behind the launcher. It is handed `shown` as well.
 // A theme must give the first two. For the others, the plain part serves a theme that has none
 // of its own. The bell of the notifications belongs to the bar of each theme.
 // A new theme is a directory beside this file, added here.
@@ -32,6 +39,8 @@ Singleton {
             rune: {
                 bar: runeBar,
                 launcher: runeLauncher,
+                launcherEntry: "emerge",
+                launcherFrame: runeLauncherFrame,
                 notification: runeNotification,
                 history: runeHistory,
                 osd: runeOsd,
@@ -50,6 +59,7 @@ Singleton {
             lofi: {
                 bar: lofiBar,
                 launcher: lofiLauncher,
+                launcherEntry: "unfold",
                 notification: lofiNotification,
                 history: lofiHistory,
                 osd: lofiOsd,
@@ -58,6 +68,7 @@ Singleton {
             nature: {
                 bar: natureBar,
                 launcher: natureLauncher,
+                launcherEntry: "emerge",
                 notification: natureNotification,
                 history: natureHistory,
                 osd: natureOsd,
@@ -66,10 +77,29 @@ Singleton {
             steam: {
                 bar: steamBar,
                 launcher: steamLauncher,
+                launcherEntry: "unfold",
                 notification: steamNotification,
                 history: steamHistory,
                 osd: steamOsd,
                 polkit: steamPolkit
+            },
+            kanagawa: {
+                bar: kanagawaBar,
+                launcher: kanagawaLauncher,
+                launcherEntry: "emerge",
+                notification: kanagawaNotification,
+                history: kanagawaHistory,
+                osd: kanagawaOsd,
+                polkit: kanagawaPolkit
+            },
+            hisoka: {
+                bar: hisokaBar,
+                launcher: hisokaLauncher,
+                launcherEntry: "unfold",
+                notification: hisokaNotification,
+                history: hisokaHistory,
+                osd: hisokaOsd,
+                polkit: hisokaPolkit
             }
         })
 
@@ -106,6 +136,11 @@ Singleton {
     Component {
         id: runeLauncher
         Rune.LauncherView {}
+    }
+
+    Component {
+        id: runeLauncherFrame
+        Rune.LauncherFrame {}
     }
 
     Component {
@@ -251,6 +286,66 @@ Singleton {
     Component {
         id: steamPolkit
         Steam.PolkitView {}
+    }
+
+    Component {
+        id: kanagawaBar
+        Kanagawa.Bar {}
+    }
+
+    Component {
+        id: kanagawaLauncher
+        Kanagawa.LauncherView {}
+    }
+
+    Component {
+        id: kanagawaNotification
+        Kanagawa.NotificationCard {}
+    }
+
+    Component {
+        id: kanagawaHistory
+        Kanagawa.HistoryView {}
+    }
+
+    Component {
+        id: kanagawaOsd
+        Kanagawa.OsdView {}
+    }
+
+    Component {
+        id: kanagawaPolkit
+        Kanagawa.PolkitView {}
+    }
+
+    Component {
+        id: hisokaBar
+        Hisoka.Bar {}
+    }
+
+    Component {
+        id: hisokaLauncher
+        Hisoka.LauncherView {}
+    }
+
+    Component {
+        id: hisokaNotification
+        Hisoka.NotificationCard {}
+    }
+
+    Component {
+        id: hisokaHistory
+        Hisoka.HistoryView {}
+    }
+
+    Component {
+        id: hisokaOsd
+        Hisoka.OsdView {}
+    }
+
+    Component {
+        id: hisokaPolkit
+        Hisoka.PolkitView {}
     }
 
     Component {

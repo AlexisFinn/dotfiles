@@ -1,7 +1,7 @@
 .pragma library
 
-// Drawing of the night-desk motifs on a canvas context: a string of fairy lights, cards,
-// candles, the digits of a flip clock and a cat seen from behind. Shapes are flat, shaded in two tones, with
+// Drawing of the night-desk motifs on a canvas context: a string of fairy lights, cards, the
+// keyboard of a laptop, candles, the digits of a flip clock and a cat seen from behind. Shapes are flat, shaded in two tones, with
 // no outline.
 
 function faded(color, alpha) {
@@ -143,6 +143,82 @@ function pane(ctx, x, y, width, height, o) {
     ctx.lineTo(x + width - o.radius, y + 1.5);
     ctx.strokeStyle = o.light;
     ctx.stroke();
+}
+
+// Where a point on a table shows when it lies `depth` nearer than a line drawn across the view,
+// to an eye `eye` away that looks down on the table by `tilt` radians: `drop` below the line,
+// and `scale` times as large as on it.
+function ahead(depth, tilt, eye) {
+    const scale = eye / (eye - depth * Math.cos(tilt));
+    return {
+        drop: depth * Math.sin(tilt) * scale,
+        scale
+    };
+}
+
+// The lower half of an open laptop, seen from the front and a little above: the keyboard deck,
+// `width` wide at its hinge centred on (cx, y), lying `depth` towards the eye, then its front
+// edge, `lip` thick, over its shadow. The screen above washes the deck with `light`.
+// `o`: { width, depth, tilt, eye, lip, shell, edge, well, key, pad, light }.
+function deck(ctx, cx, y, o) {
+    // `across` and `along` run from 0 to 1 over the deck, from the left and from the hinge.
+    const patch = (across0, along0, across1, along1, color) => {
+        const far = ahead(along0 * o.depth, o.tilt, o.eye);
+        const near = ahead(along1 * o.depth, o.tilt, o.eye);
+        ctx.beginPath();
+        ctx.moveTo(cx + (across0 - 0.5) * o.width * far.scale, y + far.drop);
+        ctx.lineTo(cx + (across1 - 0.5) * o.width * far.scale, y + far.drop);
+        ctx.lineTo(cx + (across1 - 0.5) * o.width * near.scale, y + near.drop);
+        ctx.lineTo(cx + (across0 - 0.5) * o.width * near.scale, y + near.drop);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+    };
+    const front = ahead(o.depth, o.tilt, o.eye);
+    const half = o.width * front.scale / 2;
+    const edge = y + front.drop;
+    const corner = 7;
+
+    roundedRect(ctx, cx - half + 5, edge + 2, 2 * half - 10, o.lip + 4, corner);
+    ctx.fillStyle = Qt.rgba(0, 0, 0, 0.32);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(cx - half, edge - 1);
+    ctx.lineTo(cx + half, edge - 1);
+    ctx.arcTo(cx + half, edge + o.lip, cx + half - corner, edge + o.lip, corner);
+    ctx.arcTo(cx - half, edge + o.lip, cx - half, edge + o.lip - corner, corner);
+    ctx.closePath();
+    ctx.fillStyle = o.edge;
+    ctx.fill();
+    // The notch that opens the lid.
+    roundedRect(ctx, cx - 44, edge - 2, 88, 6, 2.5);
+    ctx.fillStyle = o.well;
+    ctx.fill();
+
+    patch(0, 0, 1, 1, o.shell);
+    const wash = ctx.createLinearGradient(0, y, 0, edge);
+    wash.addColorStop(0, faded(o.light, 0.2));
+    wash.addColorStop(1, faded(o.light, 0));
+    patch(0, 0, 1, 1, wash);
+    patch(0.1, 0, 0.9, 0.035, o.edge);
+
+    // The keys, in their well: five rows of fourteen, the space bar in the last one.
+    const rows = 5, columns = 14;
+    const left = 0.06, right = 0.94, back = 0.1, fore = 0.6;
+    patch(left - 0.012, back - 0.02, right + 0.012, fore + 0.02, o.well);
+    const pitch = (right - left) / columns, gap = 0.008;
+    const stride = (fore - back) / rows, between = 0.02;
+    for (let row = 0; row < rows; row++) {
+        const along = back + row * stride;
+        for (let column = 0; column < columns; column++) {
+            const span = row === rows - 1 && column === 4 ? 6 : 1;
+            patch(left + column * pitch + gap / 2, along + between / 2, left + (column + span) * pitch - gap / 2, along + stride - between / 2, o.key);
+            column += span - 1;
+        }
+    }
+
+    patch(0.39, 0.68, 0.61, 0.95, o.pad);
 }
 
 // A string of `count` bulbs from (x0, y) to (x1, y) read as a level: the first `lit` are
