@@ -2,17 +2,20 @@ import QtQuick
 import "Torii.js" as Torii
 
 // The scene about the edges of the screen behind the launcher: a cherry tree up each side, its
-// limbs in blossom reaching in, with a paler tree further back, a snowy ground that piles up a little
-// at their feet, and a cornice hanging from the top edge with icicles under it. Flakes fall in
-// between.
-// It all fades in as `shown` goes from 0 to 1.
+// limbs in blossom reaching in, a snowy ground that piles up a little at their feet, and a
+// cornice hanging from the top edge with icicles under it. Flakes fall in between.
+// It closes in on the screen as `shown` goes from 0 to 1: each tree from its side, the cornice
+// from above and the ground from below.
 Item {
     id: frame
 
-    opacity: shown
+    opacity: Math.min(1, 2 * shown)
 
-    // How far the launcher has come out: 0 below the screen, 1 in place.
+    // How far the launcher has come out: 0 away, 1 in place.
     property real shown: 0
+
+    // How far out of the screen the trees start.
+    readonly property int slide: 180
 
     readonly property int groundDepth: 90
     readonly property int sideDepth: 460
@@ -94,7 +97,7 @@ Item {
     // A limb from (x, y) heading at `angle` (0 to the right, positive downwards), `length` long
     // and `thick` wide at its root, that bends a little, sags as it thins and forks `depth` times
     // more. Its upper side catches the light and, where it lies flat enough, snow; the last twigs
-    // end in blossom. `p`: { bark, light, snow, tones }, `tones` null for a bare tree.
+    // end in blossom. `p`: { bark, light, snow, tones }.
     function limb(ctx, x, y, angle, length, thick, depth, seed, p) {
         const bend = (Torii.noise(seed) - 0.5) * 0.6 + 0.08;
         const c = [x + Math.cos(angle) * length * 0.5, y + Math.sin(angle) * length * 0.5];
@@ -106,15 +109,14 @@ Item {
         band(ctx, [x, y], c, b, t => width(t) * 0.3, t => width(t) * 0.22, p.light);
 
         const flat = Math.max(0, 1 - Math.abs(Math.sin(angle)) * 1.6);
-        if (p.snow && thick > 3 && flat > 0) {
+        if (thick > 3 && flat > 0) {
             const deep = Math.min(5, thick * 0.5) * flat;
             const lie = t => deep * Math.sqrt(Math.max(0, Math.sin(Math.PI * t))) * (0.7 + 0.3 * Math.sin(t * 9 + seed));
             band(ctx, [x, y], c, b, lie, t => width(t) / 2 + lie(t) / 2 - 0.8, p.snow);
         }
 
         if (depth === 0) {
-            if (p.tones)
-                Torii.cluster(ctx, b[0], b[1], 6 + 6 * Torii.noise(seed + 1), seed, p.tones);
+            Torii.cluster(ctx, b[0], b[1], 6 + 6 * Torii.noise(seed + 1), seed, p.tones);
             return;
         }
         const spread = 0.35 + 0.35 * Torii.noise(seed + 2);
@@ -133,8 +135,7 @@ Item {
     // A cherry trunk standing up the left of a canvas `height` tall, its far side off the screen:
     // it narrows and sways as it rises, flares into roots at its foot, and wears the pale
     // horizontal marks of cherry bark, a few knots and a broken stub. `forks` gives the heights,
-    // as fractions of `height` from the top, of the limbs it puts out towards the right. A paler
-    // tree stands further back.
+    // as fractions of `height` from the top, of the limbs it puts out towards the right.
     function trunk(ctx, height, seed, forks) {
         // The canvas is painted once before it is laid out.
         if (height <= 0)
@@ -145,18 +146,6 @@ Item {
             const s = height - y;
             return 62 + 34 * Math.max(0, 1 - s / height) + sway(s) + 3 * wave(s, seed, 17) + 46 * Math.exp(-s / 45);
         };
-
-        // The tree further back, in the mist.
-        const far = {
-            bark: Theme.faded(Theme.iceShade, 0.5),
-            light: Theme.faded(Theme.iceDeep, 0.35),
-            snow: Theme.faded(Theme.snow, 0.4),
-            tones: null
-        };
-        const behind = 190 + 40 * Torii.noise(seed + 9);
-        band(ctx, [behind, height + 4], [behind - 20, height * 0.5], [behind + 8, -4], t => 22 - 10 * t, () => 0, far.bark);
-        limb(ctx, behind - 8, height * 0.42, -0.5, 70, 8, 2, seed + 11, far);
-        limb(ctx, behind - 14, height * 0.62, Math.PI + 0.4, 50, 7, 1, seed + 13, far);
 
         // The roots, which the snow of the ground buries.
         band(ctx, [edge(height - 40) - 20, height - 40], [edge(height - 20) + 20, height - 14], [edge(height) + 60, height + 6], t => 26 - 18 * t, () => 0, Theme.timber);
@@ -293,6 +282,7 @@ Item {
 
     Canvas {
         id: left
+        x: -(1 - frame.shown) * frame.slide
         width: frame.sideDepth
         height: parent.height
 
@@ -308,7 +298,7 @@ Item {
     // The right trunk is the left one seen in a mirror, with boughs of its own.
     Canvas {
         id: right
-        x: parent.width - width
+        x: parent.width - width + (1 - frame.shown) * frame.slide
         width: frame.sideDepth
         height: parent.height
 
@@ -326,6 +316,7 @@ Item {
     // The cornice hangs over the tops of the trunks.
     Canvas {
         id: cornice
+        y: -(1 - frame.shown) * height
         width: parent.width
         height: frame.corniceDepth
 
@@ -360,7 +351,7 @@ Item {
     // The ground covers the feet of the trunks.
     Canvas {
         id: ground
-        y: parent.height - height
+        y: parent.height - frame.shown * height
         width: parent.width
         height: frame.groundDepth
 

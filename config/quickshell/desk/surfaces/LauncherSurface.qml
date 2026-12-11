@@ -12,11 +12,9 @@ import qs.themes
 // side by side.
 //
 // The launcher stands in the middle of the screen and opens at once, unless the theme sets
-// `launcherEntry`: it then comes in on opening and goes out on closing, while the backdrop fades.
-// With "rise" and "emerge" it stands against the bottom edge of the screen: "rise" has the window
-// move the whole launcher from below the screen, "emerge" leaves it in place to move what it wants
-// itself. With "unfold" it stays in the middle of the screen and moves what it wants itself. The
-// window stays up until the launcher is gone.
+// `launcherEntry`: it then comes in on opening and goes out on closing, while the backdrop fades,
+// and moves what it wants itself. With "emerge" it stands against the bottom edge of the screen,
+// with "unfold" it stays in the middle. The window stays up until the launcher is gone.
 //
 // The window is built in idle time after startup and then kept, so that it opens at once.
 LazyLoader {
@@ -26,11 +24,8 @@ LazyLoader {
         id: window
 
         readonly property string entry: Themes.current.launcherEntry ?? ""
-        readonly property bool rises: entry === "rise"
-        readonly property bool emerges: entry === "emerge"
-        readonly property bool unfolds: entry === "unfold"
-        readonly property bool grounded: rises || emerges
-        readonly property bool animated: grounded || unfolds
+        readonly property bool grounded: entry === "emerge"
+        readonly property bool animated: grounded || entry === "unfold"
 
         // How far the launcher has come out: 0 out of sight, 1 in place.
         property real shown: Launcher.open ? 1 : 0
@@ -93,11 +88,8 @@ LazyLoader {
         Loader {
             id: content
 
-            // The part of a launcher that rises still below the screen.
-            readonly property real sunk: window.rises ? (1 - window.shown) * height * scale : 0
-
             x: (parent.width - width) / 2
-            y: window.grounded ? parent.height - height + sunk : (parent.height - height) / 2
+            y: window.grounded ? parent.height - height : (parent.height - height) / 2
             transformOrigin: window.grounded ? Item.Bottom : Item.Center
             scale: Math.min(1, (parent.width - 40) / Math.max(width, 1), (parent.height - 40) / Math.max(height, 1))
             sourceComponent: Themes.part("launcher")
@@ -107,7 +99,7 @@ LazyLoader {
             target: content.item
             property: "shown"
             value: window.shown
-            when: (window.emerges || window.unfolds) && content.item !== null
+            when: window.animated && content.item !== null
         }
 
         // Clicks on the preview do not reach the backdrop either.

@@ -11,6 +11,11 @@ import qs.themes.nature as Nature
 import qs.themes.steam as Steam
 import qs.themes.kanagawa as Kanagawa
 import qs.themes.hisoka as Hisoka
+import qs.themes.neon as Neon
+import qs.themes.celestial as Celestial
+import qs.themes.jellyfish as Jellyfish
+import qs.themes.venom as Venom
+import qs.themes.watchtower as Watchtower
 
 // The themes, by name. Each one gives parts, which the surfaces load with `part()`:
 //   bar           what a bar shows; its implicit height sets the thickness of the bar
@@ -22,8 +27,6 @@ import qs.themes.hisoka as Hisoka
 //   preview       the image of the selected launcher row, shown beside the launcher
 // A theme may also set `launcherEntry`: its launcher then comes in as `shown` goes from 0 to 1,
 // and goes out the same way on closing.
-//   "rise"    it stands against the bottom edge of the screen, and the window moves the whole
-//             of it, from below the screen
 //   "emerge"  it stands against the bottom edge of the screen and is handed `shown`, to move
 //             what it wants
 //   "unfold"  it stands in the middle of the screen and is handed `shown`, to move what it wants
@@ -49,7 +52,7 @@ Singleton {
             torii: {
                 bar: toriiBar,
                 launcher: toriiLauncher,
-                launcherEntry: "rise",
+                launcherEntry: "emerge",
                 launcherFrame: toriiLauncherFrame,
                 notification: toriiNotification,
                 history: toriiHistory,
@@ -100,6 +103,52 @@ Singleton {
                 history: hisokaHistory,
                 osd: hisokaOsd,
                 polkit: hisokaPolkit
+            },
+            neon: {
+                bar: neonBar,
+                launcher: neonLauncher,
+                launcherEntry: "emerge",
+                notification: neonNotification,
+                history: neonHistory,
+                osd: neonOsd,
+                polkit: neonPolkit
+            },
+            celestial: {
+                bar: celestialBar,
+                launcher: celestialLauncher,
+                launcherEntry: "unfold",
+                notification: celestialNotification,
+                history: celestialHistory,
+                osd: celestialOsd,
+                polkit: celestialPolkit
+            },
+            jellyfish: {
+                bar: jellyfishBar,
+                launcher: jellyfishLauncher,
+                launcherEntry: "unfold",
+                notification: jellyfishNotification,
+                history: jellyfishHistory,
+                osd: jellyfishOsd,
+                polkit: jellyfishPolkit
+            },
+            venom: {
+                bar: venomBar,
+                launcher: venomLauncher,
+                launcherEntry: "unfold",
+                notification: venomNotification,
+                history: venomHistory,
+                osd: venomOsd,
+                polkit: venomPolkit
+            },
+            watchtower: {
+                bar: watchtowerBar,
+                launcher: watchtowerLauncher,
+                launcherEntry: "emerge",
+                launcherFrame: watchtowerLauncherFrame,
+                notification: watchtowerNotification,
+                history: watchtowerHistory,
+                osd: watchtowerOsd,
+                polkit: watchtowerPolkit
             }
         })
 
@@ -346,6 +395,161 @@ Singleton {
     Component {
         id: hisokaPolkit
         Hisoka.PolkitView {}
+    }
+
+    Component {
+        id: neonBar
+        Neon.Bar {}
+    }
+
+    Component {
+        id: neonLauncher
+        Neon.LauncherView {}
+    }
+
+    Component {
+        id: neonNotification
+        Neon.NotificationCard {}
+    }
+
+    Component {
+        id: neonHistory
+        Neon.HistoryView {}
+    }
+
+    Component {
+        id: neonOsd
+        Neon.OsdView {}
+    }
+
+    Component {
+        id: neonPolkit
+        Neon.PolkitView {}
+    }
+
+    Component {
+        id: celestialBar
+        Celestial.Bar {}
+    }
+
+    Component {
+        id: celestialLauncher
+        Celestial.LauncherView {}
+    }
+
+    Component {
+        id: celestialNotification
+        Celestial.NotificationCard {}
+    }
+
+    Component {
+        id: celestialHistory
+        Celestial.HistoryView {}
+    }
+
+    Component {
+        id: celestialOsd
+        Celestial.OsdView {}
+    }
+
+    Component {
+        id: celestialPolkit
+        Celestial.PolkitView {}
+    }
+
+    Component {
+        id: jellyfishBar
+        Jellyfish.Bar {}
+    }
+
+    Component {
+        id: jellyfishLauncher
+        Jellyfish.LauncherView {}
+    }
+
+    Component {
+        id: jellyfishNotification
+        Jellyfish.NotificationCard {}
+    }
+
+    Component {
+        id: jellyfishHistory
+        Jellyfish.HistoryView {}
+    }
+
+    Component {
+        id: jellyfishOsd
+        Jellyfish.OsdView {}
+    }
+
+    Component {
+        id: jellyfishPolkit
+        Jellyfish.PolkitView {}
+    }
+
+    Component {
+        id: venomBar
+        Venom.Bar {}
+    }
+
+    Component {
+        id: venomLauncher
+        Venom.LauncherView {}
+    }
+
+    Component {
+        id: venomNotification
+        Venom.NotificationCard {}
+    }
+
+    Component {
+        id: venomHistory
+        Venom.HistoryView {}
+    }
+
+    Component {
+        id: venomOsd
+        Venom.OsdView {}
+    }
+
+    Component {
+        id: venomPolkit
+        Venom.PolkitView {}
+    }
+
+    Component {
+        id: watchtowerBar
+        Watchtower.Bar {}
+    }
+
+    Component {
+        id: watchtowerLauncher
+        Watchtower.LauncherView {}
+    }
+
+    Component {
+        id: watchtowerLauncherFrame
+        Watchtower.LauncherFrame {}
+    }
+
+    Component {
+        id: watchtowerNotification
+        Watchtower.NotificationCard {}
+    }
+
+    Component {
+        id: watchtowerHistory
+        Watchtower.HistoryView {}
+    }
+
+    Component {
+        id: watchtowerOsd
+        Watchtower.OsdView {}
+    }
+
+    Component {
+        id: watchtowerPolkit
+        Watchtower.PolkitView {}
     }
 
     Component {

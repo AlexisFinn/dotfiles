@@ -156,6 +156,27 @@ function snowOn(ctx, x0, x1, edge, depth, seed, snow, shade) {
     ctx.stroke();
 }
 
+// Snow heaped on the level `ground` from x0 to x1, `depth(x)` deep, with its shade along the
+// crest.
+function bank(ctx, x0, x1, ground, depth, snow, shade) {
+    ctx.beginPath();
+    ctx.moveTo(x0, ground + 2);
+    for (let x = x0; x <= x1; x += 2)
+        ctx.lineTo(x, ground - depth(x));
+    ctx.lineTo(x1, ground + 2);
+    ctx.closePath();
+    ctx.fillStyle = snow;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x0, ground - depth(x0) + 1.2);
+    for (let x = x0; x <= x1; x += 3)
+        ctx.lineTo(x, ground - depth(x) + 1.2);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = shade;
+    ctx.stroke();
+}
+
 // The top edge of a gate lintel that spans `width` from `x`: level with `y` at both ends and
 // `sag` lower in the middle, so that its ends sweep up.
 function lintelEdge(x, width, y, sag) {
@@ -169,6 +190,12 @@ function lintelEdge(x, width, y, sag) {
 // stand `inset` in from the ends of the lintel, their heads `lean` further in; the tie beam is
 // `tieDepth` thick, `tie` below `y`, and sticks `tieOut` out of the posts.
 function gate(ctx, x, y, width, height, o) {
+    gatePosts(ctx, x, y, width, height, o);
+    gateLintel(ctx, x, y, width, o);
+}
+
+// The posts of that gate and the tie beam through them, without its lintel.
+function gatePosts(ctx, x, y, width, height, o) {
     const top = lintelEdge(x, width, y, o.sag);
     const foot = y + height;
 
@@ -210,7 +237,11 @@ function gate(ctx, x, y, width, height, o) {
     ctx.fillRect(tieLeft, tieTop + o.tieDepth * 0.66, tieWidth, o.tieDepth * 0.34);
     ctx.fillStyle = o.light;
     ctx.fillRect(tieLeft, tieTop, tieWidth, 1);
+}
 
+// The lintel of that gate alone.
+function gateLintel(ctx, x, y, width, o) {
+    const top = lintelEdge(x, width, y, o.sag);
     const under = px => top(px) + o.lintel;
     const trace = (edge, from, to) => {
         const step = from < to ? 3 : -3;

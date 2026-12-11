@@ -1160,10 +1160,335 @@ def cards(palette, radius):
     return canvas, 1, True
 
 
+def neon(palette, radius):
+    """A neon sign round the window: a thin orange tube with its halo, held clear of a rail of
+    dark metal by a clip here and there along each side. The tube is made of lengths that end in
+    blackened caps, with a gap between two of them in the middle of each strip. The rail widens
+    into a gusset round each corner, which carries a short arc of cyan tube outside the orange
+    one.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The rail and the tube are the same wherever a strip
+    starts or ends; the gusset and the cyan arc lie wholly inside the corner square."""
+    thickness = 14
+    line = 5.5
+    rail = 9.0
+    gusset = 3.5
+    period = 160
+    clips = (40, 120)
+    gap = 80
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    metal = toned(palette.background, luminance=0.07, max_saturation=0.3)
+    rim = toned(palette.background, luminance=0.3, max_saturation=0.25)
+    ember = np.array(colorsys.hls_to_rgb(0.04, 0.57, 1.0))
+    cool_hue = hls(palette.glow)[0]
+    cyan = np.array(colorsys.hls_to_rgb(cool_hue if 0.44 < cool_hue < 0.6 else 0.5, 0.62, 0.85))
+
+    def tube(color, distance, mask, girth, reach):
+        """A lit tube where `distance` to its axis is small: its halo, which dies out `reach`
+        away, its glass and its white-hot heart."""
+        fade = np.clip(1 - distance / reach, 0, 1)
+        canvas.paint(color, 0.55 * np.exp(-distance / (0.3 * reach)) * fade * mask)
+        canvas.paint(color, np.clip(girth - distance + 0.5, 0, 1) * mask)
+        canvas.paint(mix(color, np.ones(3), 0.65), np.clip(0.3 * girth - distance + 0.5, 0, 1) * mask)
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        region = strip | corner
+        along = x - corner_size
+        outside = canvas.d > 0.5
+
+        # The rail, wider round the corner, with a worn rim along its outer edge.
+        swell = np.clip(np.minimum(corner_size - x, corner_size - y) / 9, 0, 1) * corner
+        swell = swell * swell * (3 - 2 * swell)
+        edge = rail + gusset * swell
+        canvas.paint(metal, 0.94 * np.clip(canvas.d - 1 + 0.5, 0, 1)
+                     * np.clip(edge - canvas.d + 0.5, 0, 1) * region)
+        canvas.paint(canvas.by_side(rim, mix(rim, metal, 0.5)),
+                     0.8 * np.clip(0.5 - np.abs(canvas.d - edge + 0.5) + 0.5, 0, 1) * region)
+
+        # The orange tube; in a strip it stops either side of the gap.
+        across = np.abs(canvas.d - line)
+        past_end = np.where(strip, np.maximum(4 - np.abs(along - gap), 0), 0)
+        tube(ember, np.hypot(across, past_end), region * outside, 1.05, thickness - line)
+        cap = strip & (np.abs(np.abs(along - gap) - 5.5) < 1.5)
+        canvas.paint(metal, np.clip(1.6 - across + 0.5, 0, 1) * cap)
+
+        for position in clips:
+            clip = strip & (np.abs(along - position) < 1.5)
+            canvas.paint(rim, np.clip(2.6 - across + 0.5, 0, 1) * clip)
+            canvas.paint(metal, np.clip(1.0 - np.abs(canvas.d - line - 3.4) + 0.5, 0, 1) * clip)
+
+        # The cyan arc, about the centre the corner is rounded from.
+        turn = np.arctan2(corner_size - y, corner_size - x) - math.pi / 4
+        arc = line + 5.0
+        beyond = np.maximum(np.abs(turn) * (radius + arc) - 0.36 * (radius + arc), 0)
+        tube(cyan, np.hypot(canvas.d - arc, beyond), corner * outside, 0.8, 4.0)
+    return canvas, 1, True
+
+
+def stars(palette, radius):
+    """A star chart engraved in gold round the window: a band of night blue that carries a fine
+    gold rule, doubled by a fainter one near its outer edge. Along each side the rule is a
+    constellation: it breaks to let through small five-pointed stars and points, and a few
+    stray points lie beside it. A larger star shines on the rule in the middle of each corner,
+    between two points that close the ends of the sides.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The stars of a side are small and far apart, so that
+    the far end of a strip, cut wherever the side ends, seldom falls on one."""
+    thickness = 14
+    line = 5.5
+    period = 168
+    # Each star of a side: where it stands along the strip, its radius and its turn in degrees.
+    side_stars = ((30, 3.5, 8), (114, 2.8, -14))
+    # Points on the rule, then stray ones: position along the strip and distance from the
+    # native border.
+    on_rule = (72, 150)
+    strays = ((14, 9.0), (52, 2.2), (93, 8.6), (133, 2.4), (160, 9.2))
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+    d = canvas.d
+
+    night_hue = hls(palette.background)[0] if hls(palette.background)[2] > 0.05 else 0.61
+    night = np.array(colorsys.hls_to_rgb(night_hue, 0.07, 0.44))
+    gold = np.array(colorsys.hls_to_rgb(0.118, 0.68, 0.44))
+    pale = np.array(colorsys.hls_to_rgb(0.128, 0.85, 0.62))
+
+    def star(u, v, reach, turn):
+        """Coverage of a five-pointed star about the origin of the `u`, `v` offsets."""
+        fifth = 2 * math.pi / 5
+        angle = (np.arctan2(v, u) - math.radians(turn) + math.pi / 2) % fifth
+        angle = np.minimum(angle, fifth - angle)
+        inner = 0.44 * reach
+        half = fifth / 2
+        edge = reach * inner * math.sin(half) / (reach * np.sin(angle) + inner * np.sin(half - angle))
+        return np.clip(edge - np.hypot(u, v) + 0.5, 0, 1)
+
+    def dot(u, v, reach):
+        return np.clip(reach - np.hypot(u, v) + 0.5, 0, 1)
+
+    canvas.paint(night, 0.9 * canvas.band(-0.5, thickness - 3) + 0.9 * np.clip(1 - (d - thickness + 3.5) / 2.5, 0, 1) * (d > thickness - 3))
+    canvas.paint(gold, 0.4 * canvas.band(thickness - 4.5, thickness - 3.7))
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+    anchor = corner_size - (radius + line) * SQRT1_2
+
+    for x, y in turns:
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        along = x - corner_size
+        depth = thickness - y
+
+        # What stands on the rule, each with the room the rule leaves it.
+        marks = [(along - position, depth - line, reach, turn, strip, gold)
+                 for position, reach, turn in side_stars]
+        marks.append((x - anchor, y - anchor, 6.4, 20, corner, pale))
+        points = [(along - position, depth - line, 1.3, strip) for position in on_rule]
+        points += [(u - (corner_size - 4.5), (thickness - v) - line, 1.3, corner)
+                   for u, v in ((x, y), (y, x))]
+
+        room = np.zeros_like(d)
+        for u, v, reach, _, mask, _ in marks:
+            room = np.maximum(room, dot(u, v, reach + 2.5) * mask)
+        for u, v, reach, mask in points:
+            room = np.maximum(room, dot(u, v, reach + 2.2) * mask)
+        canvas.paint(gold, 0.9 * canvas.band(line - 0.5, line + 0.5) * (1 - room) * (strip | corner))
+
+        for u, v, reach, turn, mask, tint in marks:
+            canvas.paint(tint, star(u, v, reach, turn) * mask)
+        for u, v, reach, mask in points:
+            canvas.paint(gold, dot(u, v, reach) * mask)
+        for position, height in strays:
+            canvas.paint(gold, 0.75 * dot(along - position, depth - height, 0.9) * strip)
+    return canvas, 1, True
+
+
+def spectrum(palette, radius):
+    """One fine line of light round the window, on a dark hairline: green along the top, yellow
+    down the left, pink down the right and magenta along the bottom, each side running into the
+    next through the colours between them round the corner they share."""
+    canvas = Canvas(thickness=6, inset=radius, period=8, radius=radius)
+    stops = np.array([from_hex(value) for value in ("#3fe38a", "#f1e44c", "#ff9c47", "#ff5b8d", "#cf4df2")])
+    # Where each side stands in the run of colours, from 0 at the first to 1 at the last.
+    top, left, right, bottom = 0.0, 0.3, 0.72, 1.0
+    gy, gx = np.gradient(canvas.d)
+    place = (top * np.maximum(-gy, 0) ** 2 + left * np.maximum(-gx, 0) ** 2
+             + right * np.maximum(gx, 0) ** 2 + bottom * np.maximum(gy, 0) ** 2)
+    place = np.clip(place, 0, 1) * (len(stops) - 1)
+    index = np.minimum(place.astype(int), len(stops) - 2)
+    amount = (place - index)[..., None]
+    light = stops[index] * (1 - amount) + stops[index + 1] * amount
+
+    hue = hls(palette.background)[0] if hls(palette.background)[2] > 0.04 else 0.6
+    canvas.paint(np.array(colorsys.hls_to_rgb(hue, 0.07, 0.25)), 0.92 * canvas.band(-0.5, 4.6))
+    canvas.paint(light, canvas.band(1.3, 3.3))
+    return canvas, 1, True
+
+
+def shards(palette, radius):
+    """A plain dark turquoise fillet round the window, on a black hairline, with low-poly shards
+    at the corners only: three flat triangles with straight edges stand behind the fillet round
+    each corner, a tall vivid one pointing out along the diagonal between two lower dark ones
+    that run a little way along both sides, over darker triangles that fill the gaps between
+    their points. The tall shard of the bottom right corner is red.
+
+    Each corner is drawn in the frame of the top left one, the image being turned a quarter
+    each time, the same on both sides of its diagonal. Its shards lie wholly inside its corner
+    square."""
+    thickness = 24
+    reach = 26
+    base = 1.0
+    fillet = 2.8
+    joint = 0.9
+    canvas = Canvas(thickness=thickness, inset=radius + reach, period=8, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+    centre = thickness + radius
+
+    hue = hls(palette.glow)[0]
+    hue = hue if 0.45 < hue < 0.56 else 0.505
+    deep, dark, mid = (np.array(colorsys.hls_to_rgb(hue, lum, 0.55)) for lum in (0.13, 0.3, 0.26))
+    vivid = np.array(colorsys.hls_to_rgb(hue, 0.5, 0.64))
+    red = from_hex("#c22f24")
+
+    def shard(x, y, points):
+        """Coverage of the convex polygon `points`, drawn a little inside its outline so that
+        two neighbours leave a joint between them."""
+        count = len(points)
+        turn = sum(points[i][0] * points[(i + 1) % count][1]
+                   - points[(i + 1) % count][0] * points[i][1] for i in range(count))
+        inside = np.full(x.shape, np.inf)
+        for i in range(count):
+            (x1, y1), (x2, y2) = points[i], points[(i + 1) % count]
+            cross = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)
+            inside = np.minimum(inside, math.copysign(1, turn) * cross / math.hypot(x2 - x1, y2 - y1))
+        return np.clip(inside + 0.5 - joint / 2, 0, 1)
+
+    # The shards of the top side of a corner; those of its left side are their mirror images
+    # in the diagonal. `foot` lies on the fillet where the tall shard meets the low one.
+    foot = (centre - (radius + 1.5) * math.sin(math.radians(14)), centre - (radius + 1.5) * math.cos(math.radians(14)))
+    peak = (3.0, 3.0)
+    low = (centre + 2.0, 6.0)
+    end = (corner_size, thickness - 1.5)
+    mirrored = lambda points: [(py, px) for px, py in points]
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+    for number, (x, y) in enumerate(turns):
+        corner = (x < corner_size) & (y < corner_size)
+        for points in ([peak, low, foot], [foot, low, end]):
+            tone = deep if points[0] is peak else dark
+            canvas.paint(tone, shard(x, y, points) * corner)
+            canvas.paint(tone, shard(x, y, mirrored(points)) * corner)
+        tall = red if number == 2 else vivid
+        canvas.paint(tall, shard(x, y, [peak, foot, mirrored([foot])[0]]) * corner)
+
+    canvas.paint(np.zeros(3), 0.9 * canvas.band(-0.5, fillet + 0.8))
+    canvas.paint(mid, canvas.band(base, fillet))
+    return canvas, 1, True
+
+
+def pines(palette, radius):
+    """A strip of night country round the window, between two fine rules: a night blue one that
+    hugs the window and a violet hairline further out. Along the top, small pines stand on the
+    blue rule in twos and threes, with a lookout cabin among them whose window is lit; along the
+    bottom they stand on the violet one, so that every tree is upright. The sides carry the two
+    rules and a few stars, and a lit window is set between the rules in the middle of each
+    corner.
+
+    Each side is drawn in the frame of the top one, the image being turned a quarter each time,
+    together with the corner at its left. The rules are the same wherever a strip starts or ends;
+    the trees stand in small groups far apart, so that the far end of a strip, cut wherever the
+    side ends, seldom falls on one."""
+    thickness = 17
+    inner = 2.6
+    outer = 14.6
+    period = 320
+    # Each pine: where it stands along the strip, its height and half its width.
+    top_pines = ((34, 10.0, 4.0), (44, 7.0, 3.0), (55, 8.8, 3.6), (136, 8.0, 3.3), (146, 10.4, 4.2),
+                 (226, 7.2, 3.0), (236, 9.6, 3.9), (247, 7.8, 3.2), (290, 8.6, 3.5))
+    bottom_pines = ((56, 9.4, 3.8), (66, 7.0, 3.0), (118, 10.0, 4.0), (129, 8.2, 3.4),
+                    (139, 6.8, 2.9), (206, 8.8, 3.6), (270, 10.2, 4.1), (281, 7.6, 3.2))
+    cabin = 186
+    # Stars on the sides: position along the strip and distance from the native border.
+    stars = ((46, 10.4), (121, 6.4), (173, 11.2), (236, 7.0), (298, 9.4))
+    canvas = Canvas(thickness=thickness, inset=radius, period=period, radius=radius)
+    size, corner_size = canvas.size, canvas.slice
+
+    night = np.array(colorsys.hls_to_rgb(0.645, 0.4, 0.55))
+    violet = np.array(colorsys.hls_to_rgb(0.745, 0.58, 0.5))
+    lamp = np.array(colorsys.hls_to_rgb(0.115, 0.61, 1.0))
+    pale = np.array(colorsys.hls_to_rgb(0.6, 0.86, 0.6))
+
+    def pine(u, v, height, half):
+        """Coverage of a pine about the foot of the `u`, `v` offsets, `v` growing towards its
+        tip: three tiers, each wider than the one above and narrow where it starts."""
+        down = np.clip(1 - v / height, 0, 1)
+        tier = np.minimum(np.floor(down * 3), 2)
+        part = down * 3 - tier
+        reach = half * (tier + 1) / 3 * np.where(tier == 0, part, 0.4 + 0.6 * part)
+        return (np.clip(reach - np.abs(u) + 0.5, 0, 1) * np.clip(v + 0.5, 0, 1)
+                * np.clip(height - v + 0.5, 0, 1))
+
+    def roof(u, v, height, half):
+        """Coverage of a roof about the middle of its eaves, `v` growing towards its peak."""
+        reach = half * np.clip(1 - v / height, 0, 1)
+        return np.clip(reach - np.abs(u) + 0.5, 0, 1) * np.clip(v + 0.5, 0, 1)
+
+    def box(u, v, half_width, low, high):
+        return (np.clip(half_width - np.abs(u) + 0.5, 0, 1) * np.clip(v - low + 0.5, 0, 1)
+                * np.clip(high - v + 0.5, 0, 1))
+
+    turns = [(canvas.x, canvas.y), (canvas.y, size - canvas.x),
+             (size - canvas.x, size - canvas.y), (size - canvas.y, canvas.x)]
+    anchor = corner_size - (radius + (inner + outer) / 2) * SQRT1_2
+
+    for side, (x, y) in enumerate(turns):
+        strip = (x >= corner_size) & (x < corner_size + period) & (y < corner_size)
+        corner = (x < corner_size) & (y < corner_size)
+        region = strip | corner
+        along = x - corner_size
+        depth = thickness - y
+
+        canvas.paint(np.zeros(3), 0.25 * np.clip(1.6 - np.abs(canvas.d - inner + 0.6) + 0.5, 0, 1) * region)
+        canvas.paint(night, np.clip(1.1 - np.abs(canvas.d - inner) + 0.5, 0, 1) * region)
+        canvas.paint(violet, np.clip(0.5 - np.abs(canvas.d - outer) + 0.5, 0, 1) * region)
+
+        if side == 0:
+            for position, height, half in top_pines:
+                canvas.paint(night, pine(along - position, depth - inner - 1, height, half) * strip)
+            # The cabin: a wall under a roof wider than it, with one lit window.
+            u, v = along - cabin, depth - inner - 1
+            canvas.paint(night, box(u, v, 4.5, 0, 5.4) * strip)
+            canvas.paint(night, roof(u, v - 4.6, 4.2, 8.0) * strip)
+            canvas.paint(lamp, box(u, v, 2.0, 1.2, 3.8) * strip)
+        elif side == 2:
+            for position, height, half in bottom_pines:
+                canvas.paint(violet, pine(along - position, outer - depth, height, half) * strip)
+        else:
+            for position, height in stars:
+                canvas.paint(pale, 0.85 * np.clip(0.8 - np.hypot(along - position, depth - height) + 0.5, 0, 1) * strip)
+
+        diamond = np.abs(x - anchor) + np.abs(y - anchor)
+        canvas.paint(np.zeros(3), 0.3 * np.clip(3.6 - diamond + 0.5, 0, 1) * corner)
+        canvas.paint(lamp, np.clip(2.4 - diamond + 0.5, 0, 1) * corner)
+    return canvas, 1, True
+
+
 STYLES = {"aurora": aurora, "bezel": bezel, "deco": deco, "ribbon": ribbon, "pixel": pixel,
           "vines": vines, "cyber": cyber,
           "machine": machine, "steam": steam, "lights": lights, "blossom": blossom,
-          "eaves": eaves, "waves": waves, "cards": cards}
+          "eaves": eaves, "waves": waves, "cards": cards, "neon": neon,
+          "stars": stars,
+          "spectrum": spectrum,
+          "shards": shards,
+          "pines": pines}
 
 
 # Output ------------------------------------------------------------------------------------------

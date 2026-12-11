@@ -1,24 +1,52 @@
 import QtQuick
-import Quickshell
-import Quickshell.Widgets
 import qs.services.launcher
-import qs.widgets
 import "Torii.js" as Torii
 
-// The launcher: a shrine gate under the snow, with the matches listed
-// between its posts and the selected one on a stroke of crimson ink.
+// The launcher: a shrine gate under the snow, with the matches on a scroll that hangs between its
+// posts. The gate goes up as `shown` goes from 0 to 1: its posts come out of the snow, its lintel
+// drops onto their heads and sheds its snow at the blow, then the scroll unrolls from the tie
+// beam while a bough in blossom swings in over the corner and a wanderer walks up to the gate.
+// It comes down the same way backwards.
 Item {
     id: shrine
     width: 720
-    height: Launcher.hasList ? 696 : 318 + (message.visible ? message.height + 8 : 0)
+    height: Launcher.hasList ? 696 : 318 + scroll.messageRoom
 
     // How dark the screen goes behind the launcher.
     readonly property real backdrop: 0.35
     readonly property int rowHeight: 44
 
+    readonly property int openDuration: 460
+    readonly property int closeDuration: 240
+
+    // How far the gate has gone up: 0 nothing but snow, 1 standing.
+    property real shown: 1
+
+    // `shown` slows down as it nears 1; this is the time gone by, from 0 to 1 at an even pace.
+    readonly property real clock: 1 - Math.pow(1 - shown, 1 / 3)
+
+    // How far a part has come, when it moves while the clock goes from `from` to `to`.
+    function during(from: real, to: real): real {
+        return Math.max(0, Math.min(1, (clock - from) / (to - from)));
+    }
+
+    // The same, for a part that slows down as it arrives.
+    function settling(from: real, to: real): real {
+        return 1 - Math.pow(1 - during(from, to), 3);
+    }
+
+    readonly property real banked: settling(0, 0.15)
+    readonly property real raised: settling(0, 0.42)
+    // The lintel falls faster and faster, and the gate gives a little under the blow.
+    readonly property real dropped: Math.pow(during(0.24, 0.54), 2)
+    readonly property real blow: Math.sin(Math.PI * during(0.54, 0.7))
+    readonly property real unrolled: settling(0.38, 0.94)
+    readonly property real swung: settling(0.5, 1)
+    readonly property real walked: during(0, 1)
+
     // The gate: its lintel spans the whole width and its posts stand `inset` in from the
     // sides; the tie beam, `tie` below the top of the gate, closes the top of the pane.
-    // Snow lies up to `drift` deep along the ground.
+    // Snow lies up to `drift` deep along the ground, whose level is `ground`.
     readonly property int gateTop: 30
     readonly property int sag: 14
     readonly property int lintel: 22
@@ -27,339 +55,206 @@ Item {
     readonly property int tie: 70
     readonly property int tieDepth: 16
     readonly property int drift: 27
+    readonly property real ground: height - 1.5
+    readonly property int tieTop: gateTop + tie
 
-    // How far the drawing may spill out of the launcher: the mist behind the wanderer and the
-    // blossom in the top right corner reach past its edges.
-    readonly property int bleed: 40
+    readonly property var timbers: ({
+            sag,
+            lintel,
+            slant: 12,
+            inset,
+            post,
+            lean: 5,
+            tie,
+            tieDepth,
+            tieOut: 28,
+            timber: Theme.timber,
+            light: Theme.timberLight,
+            deep: Theme.timberDeep
+        })
 
-    Rectangle {
-        id: pane
-        x: shrine.inset + shrine.post - 5
-        y: shrine.gateTop + shrine.tie + 4
-        width: parent.width - 2 * x
-        height: parent.height - y - 5
-        color: Theme.pane
+    // How deep the snow lies on the ground at `x`: heaped against the feet of the posts, and
+    // thinning out to nothing `bleed` beyond each side of the launcher.
+    function snowAt(x) {
+        const ends = Math.max(0, Math.min(1, (x + bleed) / 110, (width + bleed - x) / 110));
+        const foot = Math.min(Math.abs(x - inset - post / 2), Math.abs(x - width + inset + post / 2));
+        return ends * ends * (3 - 2 * ends) * (15 + 8 * Math.exp(-foot / 45) + 2.5 * Math.sin(x / 31 + 2) + 1.5 * Math.sin(x / 11 + 5));
     }
 
-    Canvas {
-        id: scene
-        anchors.fill: parent
-        anchors.margins: -shrine.bleed
+    // How far the drawing may spill out of the launcher: the snow and the wanderer on the left,
+    // the blossom in the top right corner.
+    readonly property int bleed: 90
 
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
-        Connections {
-            target: Theme
-            function onPaletteChanged() {
-                scene.requestPaint();
-            }
-        }
-
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.reset();
-            ctx.translate(shrine.bleed, shrine.bleed);
-            const width = shrine.width;
-            const height = shrine.height;
-            const tones = Theme.blossom;
-            const tieTop = shrine.gateTop + shrine.tie;
-            const tieOut = 28;
-
-            Torii.gate(ctx, 0, shrine.gateTop, width, height - shrine.gateTop - 3, {
-                sag: shrine.sag,
-                lintel: shrine.lintel,
-                slant: 12,
-                inset: shrine.inset,
-                post: shrine.post,
-                lean: 5,
-                tie: shrine.tie,
-                tieDepth: shrine.tieDepth,
-                tieOut,
-                timber: Theme.timber,
-                light: Theme.timberLight,
-                deep: Theme.timberDeep
-            });
-            Torii.snowOn(ctx, 2, width - 2, Torii.lintelEdge(0, width, shrine.gateTop, shrine.sag), 11, 2, Theme.snow, Theme.snowShade);
-            // Snow on the ends of the tie beam, which stick out of the posts.
-            Torii.snowOn(ctx, shrine.inset - tieOut, shrine.inset + 3, () => tieTop, 5, 5, Theme.snow, Theme.snowShade);
-            Torii.snowOn(ctx, width - shrine.inset - 3, width - shrine.inset + tieOut, () => tieTop, 5, 7.5, Theme.snow, Theme.snowShade);
-
-            // The ground, with the wanderer walking up to the gate in the pale light of the
-            // mist, and petals on the snow.
-            const ground = height - 1.5;
-            const lie = x => ground - Torii.drift(x, 3, width - 3, shrine.drift, 9);
-            const mist = ctx.createRadialGradient(27, ground - 30, 4, 27, ground - 30, 46);
-            mist.addColorStop(0, Theme.faded(Theme.ice, 0.62));
-            mist.addColorStop(1, Theme.faded(Theme.ice, 0));
-            ctx.beginPath();
-            ctx.arc(27, ground - 30, 46, 0, 2 * Math.PI);
-            ctx.fillStyle = mist;
-            ctx.fill();
-            Torii.wanderer(ctx, 9, lie(27) + 1, 1.8, Theme.timberDeep, Theme.snow);
-            Torii.snowOn(ctx, 3, width - 3, () => ground, shrine.drift, 9, Theme.snow, Theme.snowShade);
-            for (let index = 0; index < 9; index++) {
-                const x = width * (0.3 + 0.68 * Torii.noise(index * 2.3 + 4));
-                Torii.dab(ctx, x, lie(x) + 4 + 5 * Torii.noise(index + 9), 5.4, 2.6, Torii.noise(index) * 3, index % 3 ? tones.mid : tones.deep);
-            }
-
-            // A bough in blossom reaches in from the top right corner, over the end of
-            // the lintel, and hangs down the right of the gate, shedding petals. Snow
-            // lies along the top of its two limbs.
-            const right = width;
-            const along = [[right + 8, 2], [right - 34, 18], [right - 92, 10], [right - 150, 22], [right - 206, 12], [right - 250, 20]];
-            const down = [[right - 34, 18], [right - 14, 56], [right - 27, 104], [right - 10, 150], [right - 22, 196]];
-            const twigs = [[[right - 92, 10], [right - 112, 28], [right - 134, 34]], [[right - 150, 22], [right - 172, 6], [right - 196, -2]], [[right - 206, 12], [right - 226, 30]], [[right - 14, 56], [right - 44, 70], [right - 58, 88]], [[right - 27, 104], [right - 4, 116]], [[right - 10, 150], [right - 40, 160]]];
-            const snowed = (points, lift) => points.map(([x, y]) => [x - 0.5, y - lift]);
-            Torii.bough(ctx, along, 8, 3, Theme.timberLight, Theme.barkShade);
-            Torii.bough(ctx, snowed(along.slice(0, 5), 2.2), 3.4, 1.2, Theme.snow, Theme.faded(Theme.snow, 0));
-            Torii.bough(ctx, down, 5.5, 2.2, Theme.timberLight, Theme.barkShade);
-            Torii.bough(ctx, snowed(down, 0).map(([x, y]) => [x - 1.6, y - 0.6]), 2.2, 1, Theme.snow, Theme.faded(Theme.snow, 0));
-            for (const twig of twigs)
-                Torii.bough(ctx, twig, 1.8, 1.1, Theme.bark, Theme.barkShade);
-            const blooms = [[right - 250, 20, 14], [right - 226, 30, 9], [right - 196, 1, 11], [right - 172, 8, 8], [right - 134, 34, 12], [right - 112, 27, 7], [right - 64, 3, 11], [right - 20, 36, 9], [right - 58, 88, 13], [right - 44, 70, 8], [right - 5, 116, 10], [right - 40, 160, 11], [right - 22, 196, 14], [right - 8, 176, 8], [right - 232, 6, 7], [right - 30, 128, 7], [right - 76, 98, 6]];
-            blooms.forEach(([x, y, size], index) => Torii.cluster(ctx, x, y, size, index * 3.7 + 2, tones));
-            for (let index = 0; index < 12; index++) {
-                const x = right - 54 + 50 * Torii.noise(index * 1.9 + 1);
-                const y = 226 + (height - 290) * Torii.noise(index * 3.3 + 2);
-                Torii.dab(ctx, x, y, 6, 3, Torii.noise(index + 5) * 3, index % 3 ? tones.mid : tones.pale);
-            }
-        }
-    }
-
-    // What is asked, on the tablet that hangs between the lintel and the tie beam.
-    Rectangle {
-        id: tablet
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: shrine.gateTop + shrine.sag + shrine.lintel - 6
-        width: Math.max(220, header.width + 60)
-        height: shrine.tie - shrine.sag - shrine.lintel + 12
-        radius: 3
-        color: Theme.timberDeep
-        border.width: 1
-        border.color: Theme.faded(Theme.ice, 0.5)
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 4
-            radius: 2
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.faded(Theme.crimson, 0.55)
-        }
-
-        Text {
-            id: header
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, 420)
-            elide: Text.ElideRight
-            text: Launcher.menu ? Launcher.menu.prompt : "Applications"
-            font.family: Theme.labelFont
-            font.pixelSize: 14
-            font.weight: Font.DemiBold
-            font.capitalization: Font.AllUppercase
-            font.letterSpacing: 3
-            color: Theme.snow
+    Connections {
+        target: Theme
+        function onPaletteChanged() {
+            posts.requestPaint();
+            beam.requestPaint();
+            snow.requestPaint();
+            wanderer.requestPaint();
         }
     }
 
     Item {
-        id: opening
-        anchors.fill: pane
-        anchors.leftMargin: 26
-        anchors.rightMargin: 26
-        anchors.topMargin: shrine.tieDepth + 12
-        anchors.bottomMargin: shrine.drift - 2
+        id: gate
+        y: 3 * shrine.blow
+        width: parent.width
+        height: parent.height
 
-        // The search field: a hollow edged with ice.
-        Rectangle {
-            id: field
+        Canvas {
+            id: posts
+            y: (1 - shrine.raised) * (parent.height - shrine.gateTop)
             width: parent.width
-            height: 44
-            radius: 4
-            color: Theme.faded(Theme.ice, 0.06)
-            border.width: 1
-            border.color: Theme.faded(Theme.ice, input.text === "" ? 0.3 : 0.6)
+            height: parent.height
 
-            Text {
-                id: count
-                anchors.right: parent.right
-                anchors.rightMargin: 18
-                anchors.verticalCenter: parent.verticalCenter
-                visible: Launcher.hasList
-                text: Launcher.results.length + " / " + Launcher.rows.length
-                font.family: Theme.valueFont
-                font.pixelSize: 13
-                color: Theme.textDim
-                opacity: 0.7
+            onHeightChanged: requestPaint()
+
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                const o = shrine.timbers;
+                Torii.gatePosts(ctx, 0, shrine.gateTop, width, height - shrine.gateTop - 3, o);
+                // Snow on the ends of the tie beam, which stick out of the posts.
+                Torii.snowOn(ctx, o.inset - o.tieOut, o.inset + 3, () => shrine.tieTop, 5, 5, Theme.snow, Theme.snowShade);
+                Torii.snowOn(ctx, width - o.inset - 3, width - o.inset + o.tieOut, () => shrine.tieTop, 5, 7.5, Theme.snow, Theme.snowShade);
             }
+        }
 
-            SearchInput {
-                id: input
-                x: 20
-                width: parent.width - 40 - (count.visible ? count.width + 12 : 0)
-                anchors.verticalCenter: parent.verticalCenter
-                font.family: Theme.labelFont
-                font.pixelSize: 16
-                color: Theme.text
-                selectionColor: Theme.crimsonDeep
-                selectedTextColor: Theme.snow
-                cursorDelegate: Rectangle {
-                    width: 2
-                    radius: 1
-                    color: Theme.crimson
+        ShrineScroll {
+            id: scroll
+            x: shrine.inset + shrine.post - 5
+            y: posts.y + shrine.tieTop + 4
+            width: parent.width - 2 * x
+            height: parent.height - shrine.tieTop - 9
+            unrolled: shrine.unrolled
+            rowHeight: shrine.rowHeight
+            headroom: shrine.tieDepth + 12
+            footroom: shrine.drift - 2
+        }
+
+        Item {
+            id: crossbeam
+            y: -(1 - shrine.dropped) * 260
+            width: parent.width
+            height: shrine.tieTop + 6
+            opacity: shrine.during(0.24, 0.32)
+
+            Canvas {
+                id: beam
+                width: parent.width
+                height: shrine.gateTop + shrine.sag + shrine.lintel + 4
+
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    Torii.gateLintel(ctx, 0, shrine.gateTop, width, shrine.timbers);
+                    Torii.snowOn(ctx, 2, width - 2, Torii.lintelEdge(0, width, shrine.gateTop, shrine.sag), 11, 2, Theme.snow, Theme.snowShade);
                 }
             }
 
-            Text {
-                x: input.x + 4
-                width: input.width - 4
-                anchors.verticalCenter: input.verticalCenter
-                visible: input.text === ""
-                elide: Text.ElideRight
-                text: Launcher.menu ? Launcher.menu.placeholder : "Que cherches-tu ?"
-                font.family: input.font.family
-                font.pixelSize: input.font.pixelSize
-                font.italic: true
-                color: Theme.textDim
-                opacity: 0.55
-            }
-        }
+            // What is asked, on the tablet that hangs from the lintel down to the tie beam.
+            Rectangle {
+                id: tablet
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: shrine.gateTop + shrine.sag + shrine.lintel - 6
+                width: Math.max(220, header.width + 60)
+                height: shrine.tie - shrine.sag - shrine.lintel + 12
+                radius: 3
+                color: Theme.timberDeep
+                border.width: 1
+                border.color: Theme.faded(Theme.ice, 0.5)
 
-        Text {
-            id: message
-            y: field.y + field.height + 10
-            width: parent.width
-            visible: text !== ""
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            text: Launcher.menu?.message ?? ""
-            font.family: Theme.valueFont
-            font.pixelSize: 14
-            font.italic: true
-            color: Theme.textDim
-        }
-
-        ListView {
-            id: list
-            y: (message.visible ? message.y + message.height : field.y + field.height) + 10
-            width: parent.width
-            // As tall as a whole number of rows.
-            height: Math.floor((hint.y - 8 - y) / shrine.rowHeight) * shrine.rowHeight
-            visible: Launcher.hasList
-            clip: true
-            model: Launcher.results
-            currentIndex: Launcher.selected
-            highlightMoveDuration: 0
-            boundsBehavior: Flickable.StopAtBounds
-
-            delegate: Item {
-                id: row
-                required property var modelData
-                required property int index
-                readonly property bool isSelected: index === Launcher.selected
-                readonly property bool isUrgent: modelData.isUrgent ?? false
-                readonly property bool isActive: modelData.isActive ?? false
-                readonly property bool hasIcon: modelData.icon !== ""
-                readonly property real labelX: hasIcon ? 74 : 38
-
-                width: list.width
-                height: shrine.rowHeight
-
-                // The selected row lies on a stroke of crimson ink.
-                Canvas {
+                Rectangle {
                     anchors.fill: parent
-                    visible: row.isSelected
-                    opacity: 0.9
-                    onVisibleChanged: requestPaint()
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        Torii.brush(ctx, 0, 6, width, height - 12, Theme.crimsonDeep, 3);
-                    }
-                }
-
-                // Blossom marks the selected row; a menu marks its own rows, in red
-                // for the urgent ones and in green for the finished ones.
-                Blossom {
-                    x: 10
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: row.isSelected || row.isUrgent || row.isActive
-                    stage: row.isSelected ? 2 : 1
-                    seed: 4
-                    tones: row.isUrgent ? ({
-                                deep: Theme.alertDeep,
-                                mid: Theme.alert,
-                                pale: Qt.lighter(Theme.alert, 1.3)
-                            }) : row.isActive ? ({
-                                deep: Qt.darker(Theme.done, 1.7),
-                                mid: Theme.done,
-                                pale: Qt.lighter(Theme.done, 1.3)
-                            }) : ({
-                                deep: Theme.blush,
-                                mid: Theme.snow,
-                                pale: Theme.snow
-                            })
-                }
-
-                IconImage {
-                    x: 38
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: row.hasIcon
-                    implicitSize: 26
-                    source: visible ? Quickshell.iconPath(row.modelData.icon, "application-x-executable") : ""
+                    anchors.margins: 4
+                    radius: 2
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.faded(Theme.crimson, 0.55)
                 }
 
                 Text {
-                    id: name
-                    x: row.labelX
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, (parent.width - row.labelX - 22) * (row.modelData.detail === "" ? 1 : 0.6))
+                    id: header
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, 420)
                     elide: Text.ElideRight
-                    text: row.modelData.label
+                    text: Launcher.menu ? Launcher.menu.prompt : "Applications"
                     font.family: Theme.labelFont
-                    font.pixelSize: 15
-                    font.weight: row.isSelected ? Font.Bold : Font.Normal
-                    color: row.isSelected ? Theme.snow : row.isUrgent ? Theme.alert : row.isActive ? Theme.done : Theme.faded(Theme.text, 0.85)
-                }
-
-                Text {
-                    anchors.left: name.right
-                    anchors.leftMargin: 14
-                    anchors.right: parent.right
-                    anchors.rightMargin: 22
-                    anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideRight
-                    text: row.modelData.detail
-                    font.family: Theme.valueFont
                     font.pixelSize: 14
-                    font.italic: true
-                    color: Theme.textDim
-                    opacity: row.isSelected ? 1 : 0.65
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {
-                        Launcher.selected = row.index;
-                        Launcher.accept();
-                    }
+                    font.weight: Font.DemiBold
+                    font.capitalization: Font.AllUppercase
+                    font.letterSpacing: 3
+                    color: Theme.snow
                 }
             }
         }
+    }
 
-        Text {
-            id: hint
-            y: parent.height - height
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: (Launcher.hasList ? "Entrée  choisir   ·   Tab  suivant" : "Entrée  valider") + "   ·   Échap  fermer"
-            font.family: Theme.labelFont
-            font.pixelSize: 11
-            font.letterSpacing: 0.5
-            color: Theme.textDim
-            opacity: 0.6
+    // The bough swings in about the corner it hangs from.
+    ShrineBough {
+        x: shrine.width - reach
+        y: -bleed
+        bleed: 40
+        drop: shrine.height - 40
+        transformOrigin: Item.TopRight
+        rotation: -14 * (1 - shrine.swung)
+        opacity: shrine.during(0.5, 0.75)
+    }
+
+    // The wanderer walks up the snow to the left post, in the pale light of the mist.
+    Canvas {
+        id: wanderer
+
+        readonly property real stride: 80 * (1 - shrine.walked)
+        readonly property real feet: 27 - stride
+
+        x: 9 - 32 - stride
+        y: shrine.ground - shrine.snowAt(feet) + 1 - height + 6 - 1.5 * Math.abs(Math.sin(shrine.walked * Math.PI * 5)) * (shrine.walked < 1 ? 1 : 0)
+        width: 100
+        height: 96
+        opacity: shrine.during(0, 0.25)
+
+        onPaint: {
+            const ctx = getContext("2d");
+            ctx.reset();
+            const mist = ctx.createRadialGradient(50, 60, 4, 50, 60, 46);
+            mist.addColorStop(0, Theme.faded(Theme.ice, 0.62));
+            mist.addColorStop(1, Theme.faded(Theme.ice, 0));
+            ctx.beginPath();
+            ctx.arc(50, 60, 46, 0, 2 * Math.PI);
+            ctx.fillStyle = mist;
+            ctx.fill();
+            Torii.wanderer(ctx, 32, height - 6, 1.8, Theme.timberDeep, Theme.snow);
         }
+    }
+
+    // The snow on the ground buries the feet of the posts, the end of the scroll and the feet
+    // of the wanderer, under a few petals.
+    Canvas {
+        id: snow
+        x: -shrine.bleed
+        y: parent.height - height + (1 - shrine.banked) * height
+        width: parent.width + 2 * shrine.bleed
+        height: shrine.drift + 6
+
+        onPaint: {
+            const ctx = getContext("2d");
+            ctx.reset();
+            ctx.translate(shrine.bleed, height - shrine.height);
+            const tones = Theme.blossom;
+            Torii.bank(ctx, -shrine.bleed, shrine.width + shrine.bleed, shrine.ground, shrine.snowAt, Theme.snow, Theme.snowShade);
+            for (let index = 0; index < 9; index++) {
+                const x = shrine.width * (0.3 + 0.68 * Torii.noise(index * 2.3 + 4));
+                Torii.dab(ctx, x, shrine.ground - shrine.snowAt(x) + 5 + 5 * Torii.noise(index + 9), 5.4, 2.6, Torii.noise(index) * 3, index % 3 ? tones.mid : tones.deep);
+            }
+        }
+    }
+
+    SnowPuff {
+        x: 10
+        y: shrine.gateTop
+        width: parent.width - 20
+        height: 90
+        spent: Launcher.open ? shrine.during(0.54, 1) : 0
     }
 }

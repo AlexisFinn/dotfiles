@@ -66,7 +66,12 @@ lofi lofi lights ~/wallpapers/lofi_cat.png -
 torii torii blossom ~/wallpapers/winter-torii.jpg -
 rune rune eaves ~/wallpapers/forest.png haishoku
 kanagawa kanagawa waves ~/wallpapers/kanagawa.jpg -
-hisoka hisoka cards ~/wallpapers/hisoka.jpg -"
+hisoka hisoka cards ~/wallpapers/hisoka.jpg -
+neon neon neon ~/wallpapers/ChatGPT-cyberpunk-darker.png -
+celestial celestial stars ~/wallpapers/celestial-cat.jpg -
+jellyfish jellyfish spectrum ~/wallpapers/astronaut-jellyfish.jpg -
+venom venom shards ~/wallpapers/venom.jpg -
+watchtower watchtower pines ~/wallpapers/lone-watchtower.jpg -"
 
 remember() {
     mkdir -p "$STATE_DIR"
