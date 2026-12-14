@@ -216,7 +216,6 @@ alias history='fc -l 1'
 alias -- -='cd -'
 alias ...='../..' ....='../../..' .....='../../../..'
 alias md='mkdir -p' rd=rmdir d='dirs -v | head -n 10'
-alias rm='rm -i' cp='cp -i' mv='mv -i'
 alias pip='noglob pip' pipi='pip install'
 
 # git
@@ -246,15 +245,21 @@ alias C=qalc calculator=qalculate
 alias tig='tig status'
 alias weather='curl -H "Accept-Language: fr" wttr.in/Montauban'
 alias vi=nvim vim=nvim
-alias sudo='sudo -EH'
 alias net=nmtui
-alias searchfor='grep -rnw . -e'
-alias lognav=lnav top=btop cat=bat cam=qv4l2
-alias ls=eza ll='eza -alh'
+alias searchfor='rg -nw'
+alias lognav=lnav cam=qv4l2
+alias ll='eza -alh'
 alias gitprune="git branch -vv | grep ': disparue]' | grep -v \"\\*\" | awk '{ print \$1; }' | xargs -r git branch -D"
 alias t=todo.sh tadd='todo.sh add' tl='todo.sh ls' trm='todo.sh rm' tdo='todo.sh do'
 alias clock='tty-clock -c'
-alias grep=rg
+
+# Replacements that change a command's options, output or interactivity.
+# Claude Code shells (CLAUDECODE=1) run commands unattended and need the
+# plain commands.
+if [[ -z $CLAUDECODE ]]; then
+  alias rm='rm -i' cp='cp -i' mv='mv -i'
+  alias ls=eza cat=bat grep=rg top=btop sudo='sudo -EH'
+fi
 alias lg=lazygit ld=lazydocker
 alias logout='dm-tool switch-to-greeter'
 alias em='emacsclient -c &'
